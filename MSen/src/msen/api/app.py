@@ -45,9 +45,11 @@ from .frequencias import (
 )
 from .selecao_dezenas import (
     GerenciadorBacktests,
+    atualizar_configuracao_no_banco,
     atualizar_previsoes_no_banco,
     aplicar_screener_selecao,
     detalhar_previsao_no_banco,
+    excluir_configuracao_no_banco,
     listar_configuracoes_no_banco,
     listar_previsoes_configuracao_no_banco,
     registrar_selecao_aprovada_no_banco,
@@ -117,6 +119,8 @@ def criar_app(configuracao: Mapping[str, Any] | None = None) -> Flask:
         GERENCIADOR_FREQUENCIA=GerenciadorExecucoesFrequencia(),
         LISTAR_CONFIGURACOES_SELECAO=listar_configuracoes_no_banco,
         SALVAR_CONFIGURACAO_SELECAO=salvar_configuracao_no_banco,
+        ATUALIZAR_CONFIGURACAO_SELECAO=atualizar_configuracao_no_banco,
+        EXCLUIR_CONFIGURACAO_SELECAO=excluir_configuracao_no_banco,
         PREPARAR_PESQUISA_SELECAO=preparar_pesquisa_no_banco,
         PREPARAR_BACKTEST_SELECAO=preparar_backtest_no_banco,
         GERENCIADOR_BACKTEST_SELECAO=GerenciadorBacktests(),

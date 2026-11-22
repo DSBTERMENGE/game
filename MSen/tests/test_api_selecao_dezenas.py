@@ -13,7 +13,13 @@ from msen.services import configuracao_selecao_inicial
 
 
 def configuracao_json():
-    return configuracao_selecao_inicial().conteudo_assinavel()
+    configuracao = configuracao_selecao_inicial()
+    return {
+        "nome": configuracao.nome,
+        "fator_k": str(configuracao.fator_k),
+        "fator_j": str(configuracao.fator_j),
+        "observacao": configuracao.observacao,
+    }
 
 
 def aguardar(gerenciador, identificador, estados, limite=1):
@@ -29,6 +35,8 @@ def aguardar(gerenciador, identificador, estados, limite=1):
 class ApiSelecaoDezenasTestCase(unittest.TestCase):
     def setUp(self) -> None:
         self.salvas = []
+        self.alteradas = []
+        self.excluidas = []
         self.previas = []
         self.previsoes = []
         self.persistencias = []
@@ -56,6 +64,13 @@ class ApiSelecaoDezenasTestCase(unittest.TestCase):
             "LISTAR_CONFIGURACOES_SELECAO": lambda: [{"id_configuracao_selecao": 1}],
             "SALVAR_CONFIGURACAO_SELECAO": lambda config: (
                 self.salvas.append(config) or {"id_configuracao_selecao": 1}
+            ),
+            "ATUALIZAR_CONFIGURACAO_SELECAO": lambda identificador, config: (
+                self.alteradas.append((identificador, config))
+                or {"id_configuracao_selecao": identificador}
+            ),
+            "EXCLUIR_CONFIGURACAO_SELECAO": lambda identificador: (
+                self.excluidas.append(identificador)
             ),
             "PREPARAR_PESQUISA_SELECAO": lambda config, inicio, final: (
                 self.previas.append((config, inicio, final)) or {"quantidade_alvos": 10}
@@ -126,7 +141,22 @@ class ApiSelecaoDezenasTestCase(unittest.TestCase):
         self.assertEqual(200, lista.status_code)
         self.assertEqual(1, lista.json["configuracoes"][0]["id_configuracao_selecao"])
         self.assertEqual(201, criada.status_code)
-        self.assertEqual("MAX", self.salvas[0].modo_quantidade)
+        self.assertEqual("", self.salvas[0].observacao)
+
+    def test_altera_e_exclui_configuracao(self) -> None:
+        alterada = self.cliente.put(
+            "/api/selecao-dezenas/configuracoes/7",
+            json={"configuracao": configuracao_json()},
+        )
+        excluida = self.cliente.delete(
+            "/api/selecao-dezenas/configuracoes/7"
+        )
+
+        self.assertEqual(200, alterada.status_code)
+        self.assertEqual(7, self.alteradas[0][0])
+        self.assertEqual("Config: k=1,00; j=0,00", self.alteradas[0][1].nome)
+        self.assertEqual(204, excluida.status_code)
+        self.assertEqual([7], self.excluidas)
 
     def test_pagina_liga_botao_ao_endpoint_do_screener(self) -> None:
         pagina = self.cliente.get("/selecao-dezenas.html")
@@ -136,10 +166,18 @@ class ApiSelecaoDezenasTestCase(unittest.TestCase):
         self.assertIn("botao-iniciar-screener-jogos", pagina.get_data(as_text=True))
         self.assertIn("resultado-screener-jogos", pagina.get_data(as_text=True))
         self.assertIn("botao-expandir-previsoes", pagina.get_data(as_text=True))
+        self.assertIn("botao-nova-configuracao", pagina.get_data(as_text=True))
+        self.assertIn("botao-editar-configuracao", pagina.get_data(as_text=True))
+        self.assertIn("botao-excluir-configuracao", pagina.get_data(as_text=True))
+        self.assertIn("selecao-observacao", pagina.get_data(as_text=True))
+        self.assertNotIn("selecao-modo-quantidade", pagina.get_data(as_text=True))
+        self.assertNotIn("selecao-versao", pagina.get_data(as_text=True))
         codigo = javascript.get_data(as_text=True)
         self.assertIn("iniciarScreenerJogos", codigo)
         self.assertIn("renderizarResultadoScreener", codigo)
         self.assertIn("alternarTabelaPrevisoes", codigo)
+        self.assertIn("confirmarDescarteConfiguracao", codigo)
+        self.assertIn('addEventListener("beforeunload"', codigo)
         self.assertIn('addEventListener("dblclick"', codigo)
         self.assertIn("Nenhuma combinação foi aprovada", codigo)
         self.assertIn("/screener`", codigo)
@@ -168,6 +206,20 @@ class ApiSelecaoDezenasTestCase(unittest.TestCase):
         self.assertEqual(200, resposta.status_code)
         self.assertEqual(10, resposta.json["quantidade_alvos"])
         self.assertEqual((500, 700), self.previas[0][1:])
+
+    def test_previa_de_rascunho_nao_salva_configuracao(self) -> None:
+        rascunho = configuracao_json() | {
+            "fator_k": "0.234567",
+            "observacao": "teste ainda não salvo",
+        }
+
+        resposta = self.cliente.post("/api/selecao-dezenas/previa", json={
+            "configuracao": rascunho,
+        })
+
+        self.assertEqual(200, resposta.status_code)
+        self.assertEqual([], self.salvas)
+        self.assertEqual("Config: k=0,234567; j=0,00", self.previas[0][0].nome)
 
     def test_rejeita_configuracao_incompleta_e_campo_desconhecido(self) -> None:
         for corpo in (

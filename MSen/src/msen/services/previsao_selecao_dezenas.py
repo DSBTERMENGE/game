@@ -97,7 +97,6 @@ class DetalhePrevisao:
     quantidade_acertos: int | None
     classe_acerto: int | None
     quantidade_combinacoes_brutas: int
-    limite_nao_atingido: bool
     motivo: str | None
 
 
@@ -113,7 +112,7 @@ def detalhar_previsao(
                 "FILTER (WHERE d.retornada),ARRAY[]::SMALLINT[]),"
                 "a.quantidade_aprovada,a.quantidade_retornada,a.quantidade_acertos,"
                 "a.classe_acerto,a.quantidade_combinacoes_brutas,"
-                "a.limite_nao_atingido,a.motivo "
+                "a.motivo "
                 "FROM alvos_pesquisa_selecao a "
                 "JOIN execucoes_pesquisa_selecao e "
                 "ON e.id_execucao_selecao=a.id_execucao_selecao "
@@ -130,7 +129,7 @@ def detalhar_previsao(
                 dezenas_retornadas=tuple(linha[4]), quantidade_aprovada=linha[5],
                 quantidade_retornada=linha[6], quantidade_acertos=linha[7],
                 classe_acerto=linha[8], quantidade_combinacoes_brutas=linha[9],
-                limite_nao_atingido=linha[10], motivo=linha[11],
+                motivo=linha[10],
             ) for linha in cursor.fetchall())
 
 
@@ -189,7 +188,6 @@ def emitir_previsao_futura(
                     numero_concurso_corte=corte,
                     id_resultado=None,
                     situacao="PENDENTE" if selecao.avaliavel else "NAO_AVALIAVEL",
-                    quantidade_configurada=selecao.quantidade_configurada,
                     quantidade_acertos=None,
                     motivo=selecao.motivo,
                 ),

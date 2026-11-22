@@ -66,8 +66,6 @@ class ResultadoSelecaoDezenas:
     avaliacoes: tuple[AvaliacaoSelecaoDezena, ...]
     dezenas_aprovadas: tuple[int, ...]
     dezenas_retornadas: tuple[int, ...]
-    quantidade_configurada: int | None
-    limite_nao_atingido: bool
     avaliavel: bool
     motivo: str | None
 
@@ -209,10 +207,7 @@ def selecionar_dezenas_para_alvo(
         (item for item in calculadas if item.aprovada),
         key=lambda item: chaves_ranking[item.dezena],
     )
-    quantidade = configuracao.quantidade_dezenas
-    retornadas_ordenadas = (
-        aprovadas_ordenadas if quantidade is None else aprovadas_ordenadas[:quantidade]
-    )
+    retornadas_ordenadas = aprovadas_ordenadas
     retornadas = {item.dezena for item in retornadas_ordenadas}
     calculadas = [
         replace(
@@ -223,15 +218,12 @@ def selecionar_dezenas_para_alvo(
         for item in calculadas
     ]
     tem_base = bool(chaves_ranking)
-    limite_nao_atingido = quantidade is not None and len(aprovadas_ordenadas) < quantidade
     return ResultadoSelecaoDezenas(
         numero_concurso_alvo=numero_concurso_alvo,
         numero_concurso_corte=numero_concurso_corte,
         avaliacoes=tuple(calculadas),
         dezenas_aprovadas=tuple(sorted(item.dezena for item in aprovadas_ordenadas)),
         dezenas_retornadas=tuple(sorted(retornadas)),
-        quantidade_configurada=quantidade,
-        limite_nao_atingido=limite_nao_atingido,
         avaliavel=tem_base,
         motivo=None if tem_base else "Nenhuma dezena possui intervalo simples suficiente no corte.",
     )

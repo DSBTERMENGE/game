@@ -9,11 +9,9 @@ from msen.services import (
 )
 
 
-def configuracao(*, k="0.5", j="0", modo="MAX", quantidade=None):
+def configuracao(*, k="0.5", j="0"):
     return ConfiguracaoSelecaoDezenas(
         nome="Teste", fator_k=Decimal(k), fator_j=Decimal(j),
-        modo_quantidade=modo, quantidade_dezenas=quantidade,
-        versao_calculo=1,
     )
 
 
@@ -53,7 +51,7 @@ class SelecaoDezenasTest(unittest.TestCase):
         self.assertEqual((avaliacao.limite_inferior, avaliacao.limite_superior), (503, 510))
         self.assertTrue(avaliacao.retornada)
 
-    def test_modo_fixo_reduz_por_ranking_sem_completar_fora_da_faixa(self) -> None:
+    def test_retorna_todas_as_dezenas_aprovadas(self) -> None:
         bases = tuple(
             EstatisticaDezenaCorte(
                 dezena, 90, 10, Decimal("10"), Decimal(str(desvio))
@@ -62,27 +60,11 @@ class SelecaoDezenasTest(unittest.TestCase):
         )
         resultado = selecionar_dezenas_para_alvo(
             estatisticas_com(*bases),
-            configuracao(k="1", modo="FIXA", quantidade=6),
+            configuracao(k="1"),
             numero_concurso_alvo=100, numero_concurso_corte=99,
         )
         self.assertEqual(resultado.dezenas_aprovadas, (1, 2, 3, 4, 5))
         self.assertEqual(resultado.dezenas_retornadas, (1, 2, 3, 4, 5))
-        self.assertTrue(resultado.limite_nao_atingido)
-
-    def test_modo_fixo_conserva_as_melhores_aprovadas(self) -> None:
-        bases = tuple(
-            EstatisticaDezenaCorte(
-                dezena, 90, 10, Decimal(str(media)), Decimal("10")
-            )
-            for dezena, media in ((1, 10), (2, 11), (3, 12), (4, 13), (5, 14), (6, 15), (7, 16))
-        )
-        resultado = selecionar_dezenas_para_alvo(
-            estatisticas_com(*bases),
-            configuracao(k="1", modo="FIXA", quantidade=6),
-            numero_concurso_alvo=100, numero_concurso_corte=99,
-        )
-        self.assertEqual(resultado.dezenas_retornadas, (1, 2, 3, 4, 5, 6))
-        self.assertFalse(resultado.avaliacoes[6].retornada)
 
     def test_desvio_zero_aprova_somente_o_centro(self) -> None:
         base = EstatisticaDezenaCorte(7, 90, 4, Decimal("10"), Decimal("0"))

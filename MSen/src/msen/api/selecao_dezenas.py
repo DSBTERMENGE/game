@@ -49,10 +49,7 @@ from msen.services.referencias_screener_selecao import ReferenciasScreenerDesatu
 
 
 selecao_dezenas_api = Blueprint("selecao_dezenas_api", __name__)
-CAMPOS_CONFIGURACAO = frozenset({
-    "nome", "fator_k", "fator_j", "modo_quantidade", "quantidade_dezenas",
-    "versao_calculo",
-})
+CAMPOS_CONFIGURACAO = frozenset({"nome", "fator_k", "fator_j", "observacao"})
 
 
 class ErroApiSelecaoDezenas(ValueError):
@@ -83,9 +80,7 @@ def _configuracao_json(dados: object) -> ConfiguracaoSelecaoDezenas:
             nome=dados["nome"],
             fator_k=Decimal(str(dados["fator_k"])),
             fator_j=Decimal(str(dados["fator_j"])),
-            modo_quantidade=dados["modo_quantidade"],
-            quantidade_dezenas=dados["quantidade_dezenas"],
-            versao_calculo=dados["versao_calculo"],
+            observacao=dados.get("observacao", ""),
         )
     except (TypeError, ValueError, InvalidOperation) as erro:
         raise ErroApiSelecaoDezenas("CONFIGURACAO_INVALIDA", str(erro)) from erro
@@ -94,6 +89,8 @@ def _configuracao_json(dados: object) -> ConfiguracaoSelecaoDezenas:
 def _configuracao_dict(configuracao: ConfiguracaoSelecaoDezenas) -> dict[str, object]:
     return {
         **configuracao.conteudo_assinavel(),
+        "nome": configuracao.nome,
+        "observacao": configuracao.observacao,
         "assinatura_sha256": configuracao.assinatura_sha256,
     }
 
@@ -148,13 +145,31 @@ def listar_configuracoes_no_banco():
 
 def salvar_configuracao_no_banco(configuracao):
     with abrir_conexao(carregar_configuracao_banco()) as conexao:
-        item = RepositorioPesquisaSelecao(conexao).criar_ou_buscar_configuracao(configuracao)
+        item = RepositorioPesquisaSelecao(conexao).criar_configuracao(configuracao)
         return {
             "id_configuracao_selecao": item.id_configuracao_selecao,
             "configuracao": _configuracao_dict(item.configuracao),
             "estado": item.estado,
             "criada_em": item.criada_em,
         }
+
+
+def atualizar_configuracao_no_banco(identificador, configuracao):
+    with abrir_conexao(carregar_configuracao_banco()) as conexao:
+        item = RepositorioPesquisaSelecao(conexao).atualizar_configuracao(
+            identificador, configuracao
+        )
+        return {
+            "id_configuracao_selecao": item.id_configuracao_selecao,
+            "configuracao": _configuracao_dict(item.configuracao),
+            "estado": item.estado,
+            "criada_em": item.criada_em,
+        }
+
+
+def excluir_configuracao_no_banco(identificador):
+    with abrir_conexao(carregar_configuracao_banco()) as conexao:
+        RepositorioPesquisaSelecao(conexao).excluir_configuracao(identificador)
 
 
 def preparar_pesquisa_no_banco(configuracao, concurso_inicial, concurso_final):
@@ -203,7 +218,7 @@ def preparar_pesquisa_no_banco(configuracao, concurso_inicial, concurso_final):
             "dezenas_retornadas": analise.dezenas_retornadas,
             "quantidade_aprovada": len(analise.dezenas_aprovadas),
             "quantidade_retornada": len(analise.dezenas_retornadas),
-            "limite_nao_atingido": analise.limite_nao_atingido,
+            "limite_nao_atingido": False,
             "quantidade_combinacoes": calcular_previa_combinacoes(
                 analise.dezenas_retornadas
             ).quantidade_combinacoes,
@@ -516,7 +531,12 @@ def _executar_rota(funcao):
         ErroSolicitacaoScreenerSelecao,
         ReferenciasScreenerDesatualizadas,
     ) as erro:
-        status = 404 if erro.codigo.endswith("NAO_ENCONTRADA") else 400
+        if erro.codigo.endswith("NAO_ENCONTRADA"):
+            status = 404
+        elif erro.codigo in {"CONFIGURACAO_DUPLICADA", "CONFIGURACAO_EM_USO"}:
+            status = 409
+        else:
+            status = 400
         return _erro_json(erro, status)
     except psycopg.Error:
         return jsonify(erro={
@@ -540,6 +560,29 @@ def rota_salvar_configuracao():
             _configuracao_json(dados.get("configuracao"))
         )
         return jsonify(item), 201
+    return _executar_rota(executar)
+
+
+@selecao_dezenas_api.put(
+    "/api/selecao-dezenas/configuracoes/<int:identificador>"
+)
+def rota_atualizar_configuracao(identificador):
+    def executar():
+        dados = _corpo({"configuracao"})
+        item = current_app.config["ATUALIZAR_CONFIGURACAO_SELECAO"](
+            identificador, _configuracao_json(dados.get("configuracao"))
+        )
+        return jsonify(item)
+    return _executar_rota(executar)
+
+
+@selecao_dezenas_api.delete(
+    "/api/selecao-dezenas/configuracoes/<int:identificador>"
+)
+def rota_excluir_configuracao(identificador):
+    def executar():
+        current_app.config["EXCLUIR_CONFIGURACAO_SELECAO"](identificador)
+        return "", 204
     return _executar_rota(executar)
 
 

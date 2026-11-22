@@ -42,13 +42,17 @@
         <header><h2 id="titulo-configuracao-selecao">Configuração da pesquisa</h2></header>
         <form id="form-configuracao-selecao">
           <label>Configuração gravada<select id="configuracao-gravada-selecao"><option value="">Nova configuração</option></select></label>
-          <label>Nome<input id="selecao-nome" type="text" required value="Seleção inicial"></label>
+          <label>Nome automático<input id="selecao-nome" type="text" disabled value="Config: k=1,00; j=0,00"></label>
           <label>Fator k<input id="selecao-fator-k" type="number" min="0.000001" max="1" step="0.000001" required value="1.000000"></label>
           <label>Fator j<input id="selecao-fator-j" type="number" min="-1" max="1" step="0.000001" required value="0.000000"></label>
-          <label>Quantidade<select id="selecao-modo-quantidade"><option value="MAX">Máxima aprovada</option><option value="FIXA">Quantidade fixa</option></select></label>
-          <label>Número de dezenas<input id="selecao-quantidade" type="number" min="6" max="60" step="1" disabled></label>
-          <label>Versão do cálculo<input id="selecao-versao" type="number" min="1" step="1" required value="1"></label>
-          <div class="selecao-acoes"><button id="botao-previa-selecao" type="button">Selecionar dezenas</button><button id="botao-salvar-configuracao" type="button">Salvar configuração</button></div>
+          <label class="selecao-configuracao__observacao">Observação<textarea id="selecao-observacao" maxlength="1000" rows="2" placeholder="Informação opcional sobre esta configuração"></textarea></label>
+          <div class="selecao-acoes selecao-configuracao__acoes">
+            <button id="botao-nova-configuracao" type="button">Nova</button>
+            <button id="botao-editar-configuracao" type="button">Editar</button>
+            <button id="botao-excluir-configuracao" type="button">Excluir</button>
+            <button id="botao-previa-selecao" type="button">Selecionar dezenas</button>
+            <button id="botao-salvar-configuracao" type="button">Salvar configuração</button>
+          </div>
         </form>
         <p id="estado-edicao-configuracao" class="selecao-estado-edicao"></p>
         <div id="resultado-previa-selecao" class="selecao-resultado" hidden></div>
@@ -152,15 +156,13 @@
 
     <dialog id="dialogo-confirmar-configuracao" class="selecao-previa" aria-labelledby="titulo-confirmar-configuracao">
       <form method="dialog">
-        <header><div><p>Conferência antes da gravação</p><h2 id="titulo-confirmar-configuracao">Salvar nova configuração</h2></div><button type="submit" value="cancelar" aria-label="Fechar confirmação">×</button></header>
+        <header><div><p>Conferência antes da gravação</p><h2 id="titulo-confirmar-configuracao">Salvar configuração</h2></div><button type="submit" value="cancelar" aria-label="Fechar confirmação">×</button></header>
         <div class="selecao-previa__conteudo">
           <dl>
             <div><dt>Nome</dt><dd id="configuracao-confirmar-nome">—</dd></div>
             <div><dt>Fator k</dt><dd id="configuracao-confirmar-k">—</dd></div>
             <div><dt>Fator j</dt><dd id="configuracao-confirmar-j">—</dd></div>
-            <div><dt>Quantidade</dt><dd id="configuracao-confirmar-modo">—</dd></div>
-            <div><dt>Número de dezenas</dt><dd id="configuracao-confirmar-quantidade">—</dd></div>
-            <div><dt>Versão do cálculo</dt><dd id="configuracao-confirmar-versao">—</dd></div>
+            <div><dt>Observação</dt><dd id="configuracao-confirmar-observacao">—</dd></div>
           </dl>
           <p><strong>Nenhuma configuração será criada até sua confirmação.</strong></p>
         </div>

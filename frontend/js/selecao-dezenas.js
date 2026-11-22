@@ -4,9 +4,10 @@ import { renderizarGraficosBacktest } from "./selecao-dezenas-graficos.js";
 import { criarFluxoCadastroConfirmado } from "./fluxo-cadastro-confirmado.js";
 
 const e = Object.fromEntries([
-  "mensagem-selecao", "configuracao-gravada-selecao", "selecao-nome", "selecao-fator-k",
-  "selecao-fator-j", "selecao-modo-quantidade", "selecao-quantidade",
-  "selecao-versao", "estado-edicao-configuracao", "botao-previa-selecao", "botao-salvar-configuracao",
+  "mensagem-selecao", "form-configuracao-selecao", "configuracao-gravada-selecao", "selecao-nome", "selecao-fator-k",
+  "selecao-fator-j", "selecao-observacao", "estado-edicao-configuracao",
+  "botao-nova-configuracao", "botao-editar-configuracao", "botao-excluir-configuracao",
+  "botao-previa-selecao", "botao-salvar-configuracao",
   "resultado-previa-selecao", "botao-atualizar-previsao", "botao-recarregar-previsoes",
   "botao-expandir-previsoes", "cabecalho-registros-screener", "tabela-previsoes",
   "resumo-previsao", "corpo-previsoes",
@@ -32,9 +33,9 @@ const e = Object.fromEntries([
   "dialogo-confirmar-registro", "registro-configuracao", "registro-concurso",
   "registro-corte", "registro-quantidade", "registro-dezenas", "registro-combinacoes",
   "botao-cancelar-registro", "botao-confirmar-registro",
-  "dialogo-confirmar-configuracao", "configuracao-confirmar-nome",
-  "configuracao-confirmar-k", "configuracao-confirmar-j", "configuracao-confirmar-modo",
-  "configuracao-confirmar-quantidade", "configuracao-confirmar-versao",
+  "dialogo-confirmar-configuracao", "titulo-confirmar-configuracao",
+  "configuracao-confirmar-nome", "configuracao-confirmar-k",
+  "configuracao-confirmar-j", "configuracao-confirmar-observacao",
   "botao-confirmar-configuracao",
   "botao-gerar-backtest", "relatorio-backtest",
   "periodo-backtest", "resumo-backtest",
@@ -56,6 +57,39 @@ let solicitacaoBacktest = null;
 let idBacktest = null;
 let contextoBacktest = null;
 let relogioProgressoScreener = null;
+let formularioBaseConfiguracao = "";
+let configuracaoPendente = false;
+let configuracaoSelecionadaAnterior = "";
+let idConfiguracaoEmEdicao = null;
+
+function estadoBrutoConfiguracao() {
+  return JSON.stringify({
+    nome: e.selecao_nome.value,
+    fator_k: e.selecao_fator_k.value,
+    fator_j: e.selecao_fator_j.value,
+    observacao: e.selecao_observacao.value,
+  });
+}
+
+function fixarEstadoConfiguracao({ pendente = false } = {}) {
+  formularioBaseConfiguracao = estadoBrutoConfiguracao();
+  configuracaoPendente = pendente;
+  configuracaoSelecionadaAnterior = e.configuracao_gravada_selecao.value;
+}
+
+function registrarAlteracaoConfiguracao() {
+  configuracaoPendente = e.configuracao_gravada_selecao.value === ""
+    || estadoBrutoConfiguracao() !== formularioBaseConfiguracao;
+}
+
+function confirmarDescarteConfiguracao() {
+  if (!configuracaoPendente) return true;
+  const descartada = window.confirm(
+    "Uma configuração nova ou uma alteração está em andamento. Deseja cancelar essas alterações?",
+  );
+  if (descartada) configuracaoPendente = false;
+  return descartada;
+}
 async function respostaJson(resposta) {
   const dados = await resposta.json().catch(() => ({}));
   if (!resposta.ok) {
@@ -66,6 +100,10 @@ async function respostaJson(resposta) {
       CONFIGURACAO_INVALIDA: "Não foi possível usar a configuração. Confira os campos preenchidos.",
       CONFIGURACAO_NAO_ENCONTRADA: "A configuração salva não está mais disponível. Selecione outra configuração.",
       NOME_CONFIGURACAO_EXISTENTE: "Já existe uma configuração salva com esse nome. Escolha outro nome.",
+      CONFIGURACAO_DUPLICADA: "Já existe uma configuração com os mesmos valores de k e j.",
+      CONFIGURACAO_EM_USO: "Esta configuração já foi utilizada e não pode ser alterada ou excluída.",
+      FALHA_ATUALIZACAO_CONFIGURACAO: "Não foi possível alterar a configuração.",
+      FALHA_EXCLUSAO_CONFIGURACAO: "Não foi possível excluir a configuração.",
     };
     throw new Error(mensagens[codigo] || dados.erro?.mensagem || "Não foi possível concluir a operação. Tente novamente.");
   }
@@ -80,47 +118,59 @@ function mensagem(texto, tipo = "") {
 function configuracaoFormulario() {
   return montarConfiguracao({
     nome: e.selecao_nome.value, fator_k: e.selecao_fator_k.value,
-    fator_j: e.selecao_fator_j.value, modo_quantidade: e.selecao_modo_quantidade.value,
-    quantidade_dezenas: e.selecao_quantidade.value,
-    versao_calculo: e.selecao_versao.value,
+    fator_j: e.selecao_fator_j.value, observacao: e.selecao_observacao.value,
   });
 }
 
+function formatarParametroNome(valor) {
+  const numero = Number(valor);
+  if (!Number.isFinite(numero)) return "—";
+  const [inteira, decimal = ""] = numero.toFixed(6).replace(/0+$/, "").replace(/\.$/, "").split(".");
+  return `${inteira},${decimal.padEnd(2, "0")}`;
+}
+
+function atualizarNomeAutomatico() {
+  e.selecao_nome.value = `Config: k=${formatarParametroNome(e.selecao_fator_k.value)}; j=${formatarParametroNome(e.selecao_fator_j.value)}`;
+}
+
 function definirEdicaoConfiguracao(editavel) {
-  for (const campo of [
-    e.selecao_nome, e.selecao_fator_k, e.selecao_fator_j,
-    e.selecao_modo_quantidade, e.selecao_versao,
-  ]) campo.disabled = !editavel;
-  e.selecao_quantidade.disabled = !editavel || e.selecao_modo_quantidade.value !== "FIXA";
+  e.selecao_nome.disabled = true;
+  for (const campo of [e.selecao_fator_k, e.selecao_fator_j, e.selecao_observacao]) {
+    campo.disabled = !editavel;
+  }
+  const possuiSalva = Number(e.configuracao_gravada_selecao.value) > 0;
   e.botao_salvar_configuracao.disabled = !editavel;
+  e.botao_editar_configuracao.disabled = editavel || !possuiSalva;
+  e.botao_excluir_configuracao.disabled = editavel || !possuiSalva;
   e.botao_atualizar_previsao.disabled = editavel;
   e.botao_atualizar_previsao.title = editavel
     ? "Salve a configuração antes de registrar uma seleção."
     : "Registrar a seleção produzida pela configuração salva.";
   e.botao_gerar_backtest.title = "Calcular com a configuração escolhida no bloco Backtest.";
   e.estado_edicao_configuracao.textContent = editavel
-    ? "Nova configuração: preencha e salve os campos antes de registrar uma seleção."
+    ? "Configuração em elaboração: use Selecionar dezenas para testar sem salvar. Salve somente quando decidir mantê-la."
     : "Configuração salva: os campos estão protegidos contra alterações e a seleção pode ser registrada.";
 }
 
-function preencherConfiguracao(configuracao, editavel = false) {
+function preencherConfiguracao(configuracao, editavel = false, nova = editavel) {
   e.selecao_nome.value = configuracao.nome;
   e.selecao_fator_k.value = configuracao.fator_k;
   e.selecao_fator_j.value = configuracao.fator_j;
-  e.selecao_modo_quantidade.value = configuracao.modo_quantidade;
-  e.selecao_quantidade.value = configuracao.quantidade_dezenas ?? "";
-  e.selecao_versao.value = configuracao.versao_calculo;
+  e.selecao_observacao.value = configuracao.observacao ?? "";
+  atualizarNomeAutomatico();
   definirEdicaoConfiguracao(editavel);
+  idConfiguracaoEmEdicao = null;
+  fixarEstadoConfiguracao({ pendente: nova });
 }
 
 function iniciarNovaConfiguracao() {
   preencherConfiguracao({
-    nome: "Seleção inicial", fator_k: "1.000000", fator_j: "0.000000",
-    modo_quantidade: "MAX", quantidade_dezenas: null, versao_calculo: 1,
+    nome: "Config: k=1,00; j=0,00", fator_k: "1.000000",
+    fator_j: "0.000000", observacao: "",
   }, true);
 }
 
-async function carregarConfiguracoes() {
+async function carregarConfiguracoes(idSelecionar = null) {
   const dados = await respostaJson(await fetch("/api/selecao-dezenas/configuracoes"));
   configuracoes = dados.configuracoes || [];
   e.configuracao_gravada_selecao.replaceChildren(new Option("Nova configuração", ""));
@@ -131,9 +181,11 @@ async function carregarConfiguracoes() {
     e.backtest_configuracao.append(new Option(rotulo, item.id_configuracao_selecao));
   }
   if (configuracoes.length) {
-    const ultima = configuracoes.at(-1);
-    e.configuracao_gravada_selecao.value = ultima.id_configuracao_selecao;
-    preencherConfiguracao(ultima.configuracao);
+    const selecionada = configuracoes.find(
+      (item) => item.id_configuracao_selecao === Number(idSelecionar),
+    ) || configuracoes.at(-1);
+    e.configuracao_gravada_selecao.value = selecionada.id_configuracao_selecao;
+    preencherConfiguracao(selecionada.configuracao);
     await carregarPrevisoesRegistradas();
     mensagem(`${configuracoes.length} configuração(ões) salva(s). A selecionada está disponível somente para leitura.`, "sucesso");
   } else {
@@ -199,46 +251,75 @@ async function calcularPrevia() {
     ? `Dados analíticos da configuração: último concurso cadastrado ${analise.concurso_corte}; concurso-alvo ${analise.concurso_alvo}; ${analise.quantidade_aprovada.toLocaleString("pt-BR")} dezenas aprovadas; ${analise.quantidade_retornada.toLocaleString("pt-BR")} dezenas retornadas (${formatarDezenas(analise.dezenas_retornadas)}); ${Number(analise.quantidade_combinacoes).toLocaleString("pt-BR")} combinações de seis. Esta análise é momentânea e não foi armazenada.`
     : "Dados analíticos da configuração indisponíveis: não existem resultados cadastrados.";
   if (analise) e.botao_atualizar_previsao.textContent = `Registrar previsão do concurso ${analise.concurso_alvo}`;
-  mensagem("Dezenas selecionadas para conferência, sem salvar dados nem iniciar o backtest.", "sucesso");
-}
-
-function nomeNormalizado(nome) {
-  return nome.trim().toLocaleLowerCase("pt-BR");
+  mensagem("Teste concluído com a configuração em elaboração. Nenhuma configuração ou seleção foi salva.", "sucesso");
 }
 
 function abrirConfirmacaoConfiguracao() {
   const configuracao = configuracaoFormulario();
-  if (configuracoes.some((item) => nomeNormalizado(item.configuracao.nome) === nomeNormalizado(configuracao.nome))) {
-    throw new Error("Já existe uma configuração salva com esse nome. Escolha outro nome.");
-  }
   fluxoConfiguracao.preparar(configuracao);
+  e.titulo_confirmar_configuracao.textContent = idConfiguracaoEmEdicao
+    ? "Alterar configuração" : "Salvar nova configuração";
   e.configuracao_confirmar_nome.textContent = configuracao.nome;
   e.configuracao_confirmar_k.textContent = configuracao.fator_k;
   e.configuracao_confirmar_j.textContent = configuracao.fator_j;
-  e.configuracao_confirmar_modo.textContent = configuracao.modo_quantidade;
-  e.configuracao_confirmar_quantidade.textContent = configuracao.modo_quantidade === "FIXA"
-    ? configuracao.quantidade_dezenas : "Máxima aprovada";
-  e.configuracao_confirmar_versao.textContent = configuracao.versao_calculo;
+  e.configuracao_confirmar_observacao.textContent = configuracao.observacao || "—";
   e.dialogo_confirmar_configuracao.showModal();
   mensagem("Confira os parâmetros. Nenhuma configuração foi criada.");
 }
 
 async function confirmarSalvarConfiguracao() {
   e.dialogo_confirmar_configuracao.close("confirmado");
+  const eraEdicao = Boolean(idConfiguracaoEmEdicao);
   const dados = await fluxoConfiguracao.confirmar();
   if (!dados) return;
-  preencherConfiguracao(dados.configuracao);
-  await carregarConfiguracoes();
-  mensagem("Configuração salva com sucesso. Os campos foram protegidos contra alterações.", "sucesso");
+  configuracaoPendente = false;
+  await carregarConfiguracoes(dados.id_configuracao_selecao);
+  mensagem(eraEdicao
+    ? "Configuração alterada com sucesso."
+    : "Configuração salva com sucesso. Os campos foram protegidos contra alterações.", "sucesso");
 }
 
 const fluxoConfiguracao = criarFluxoCadastroConfirmado({
   validar: (configuracao) => montarConfiguracao(configuracao),
-  gravar: async (configuracao) => respostaJson(await fetch("/api/selecao-dezenas/configuracoes", {
-    method: "POST", headers: { "Content-Type": "application/json" },
+  gravar: async (configuracao) => respostaJson(await fetch(
+    idConfiguracaoEmEdicao
+      ? `/api/selecao-dezenas/configuracoes/${idConfiguracaoEmEdicao}`
+      : "/api/selecao-dezenas/configuracoes", {
+    method: idConfiguracaoEmEdicao ? "PUT" : "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ configuracao }),
   })),
 });
+
+function novaConfiguracao() {
+  if (!confirmarDescarteConfiguracao()) return;
+  e.configuracao_gravada_selecao.value = "";
+  iniciarNovaConfiguracao();
+  renderizarPrevisoesRegistradas([]);
+  mensagem("Nova configuração iniciada. Nenhum dado foi gravado.");
+}
+
+function editarConfiguracao() {
+  const identificador = Number(e.configuracao_gravada_selecao.value);
+  const item = configuracoes.find((config) => config.id_configuracao_selecao === identificador);
+  if (!item) throw new Error("Selecione uma configuração salva para editar.");
+  idConfiguracaoEmEdicao = identificador;
+  definirEdicaoConfiguracao(true);
+  fixarEstadoConfiguracao();
+  mensagem("Alteração iniciada. A configuração somente será modificada depois da confirmação.");
+}
+
+async function excluirConfiguracao() {
+  const identificador = Number(e.configuracao_gravada_selecao.value);
+  const item = configuracoes.find((config) => config.id_configuracao_selecao === identificador);
+  if (!item) throw new Error("Selecione uma configuração salva para excluir.");
+  if (!window.confirm(`Excluir a configuração "${item.configuracao.nome}"?`)) return;
+  await respostaJson(await fetch(`/api/selecao-dezenas/configuracoes/${identificador}`, {
+    method: "DELETE",
+  }));
+  configuracaoPendente = false;
+  await carregarConfiguracoes();
+  mensagem("Configuração excluída com sucesso.", "sucesso");
+}
 
 function td(texto) { const celula = document.createElement("td"); celula.textContent = texto ?? "—"; return celula; }
 
@@ -251,10 +332,7 @@ function rotuloSituacao(situacao) {
 }
 
 function descricaoParametros(configuracao) {
-  const quantidade = configuracao.modo_quantidade === "FIXA"
-    ? `${configuracao.quantidade_dezenas} dezenas`
-    : "máximo aprovado";
-  return `k ${configuracao.fator_k}; j ${configuracao.fator_j}; ${quantidade}`;
+  return `k ${configuracao.fator_k}; j ${configuracao.fator_j}`;
 }
 
 function criarBotaoAlvo(item) {
@@ -322,9 +400,7 @@ function configuracaoEstudoSelecionada() {
 
 function descricaoConfiguracaoEstudo(item) {
   const config = item.configuracao;
-  const modo = config.modo_quantidade === "FIXA"
-    ? `FIXA (${config.quantidade_dezenas} dezenas)` : "MAX";
-  return `${config.nome}; k=${config.fator_k}; j=${config.fator_j}; modo ${modo}; versão ${config.versao_calculo}`;
+  return `${config.nome}; k=${config.fator_k}; j=${config.fator_j}`;
 }
 
 function corpoBacktest() {
@@ -700,11 +776,22 @@ async function iniciarScreenerJogos() {
 
 async function proteger(acao) { try { await acao(); } catch (erro) { mensagem(erro.message, "erro"); } }
 
-e.selecao_modo_quantidade.addEventListener("change", () => { e.selecao_quantidade.disabled = e.selecao_modo_quantidade.value !== "FIXA"; if (e.selecao_quantidade.disabled) e.selecao_quantidade.value = ""; });
 e.botao_relatorio_detalhado_screener.addEventListener("click", abrirRelatorioDetalhadoScreener);
 e.botao_registrar_selecao.addEventListener("click", () => proteger(registrarSelecaoAprovada));
 e.botao_exportar_selecao.addEventListener("click", () => proteger(exportarSelecaoAprovada));
+e.form_configuracao_selecao.addEventListener("input", (evento) => {
+  if ([e.selecao_fator_k, e.selecao_fator_j].includes(evento.target)) atualizarNomeAutomatico();
+  registrarAlteracaoConfiguracao();
+});
+e.form_configuracao_selecao.addEventListener("change", registrarAlteracaoConfiguracao);
+e.botao_nova_configuracao.addEventListener("click", novaConfiguracao);
+e.botao_editar_configuracao.addEventListener("click", () => proteger(editarConfiguracao));
+e.botao_excluir_configuracao.addEventListener("click", () => proteger(excluirConfiguracao));
 e.configuracao_gravada_selecao.addEventListener("change", () => proteger(async () => {
+  if (!confirmarDescarteConfiguracao()) {
+    e.configuracao_gravada_selecao.value = configuracaoSelecionadaAnterior;
+    return;
+  }
   const item = configuracoes.find((config) => String(config.id_configuracao_selecao) === e.configuracao_gravada_selecao.value);
   if (item) {
     preencherConfiguracao(item.configuracao);
@@ -716,6 +803,19 @@ e.configuracao_gravada_selecao.addEventListener("change", () => proteger(async (
     mensagem("Nova configuração iniciada. Nenhum dado foi gravado.");
   }
 }));
+
+document.querySelectorAll("a[href]").forEach((link) => {
+  link.addEventListener("click", (evento) => {
+    if (evento.defaultPrevented || confirmarDescarteConfiguracao()) return;
+    evento.preventDefault();
+  });
+});
+
+window.addEventListener("beforeunload", (evento) => {
+  if (!configuracaoPendente) return;
+  evento.preventDefault();
+  evento.returnValue = "";
+});
 e.botao_previa_selecao.addEventListener("click", () => proteger(calcularPrevia));
 e.botao_salvar_configuracao.addEventListener("click", () => proteger(abrirConfirmacaoConfiguracao));
 e.botao_confirmar_configuracao.addEventListener("click", () => proteger(confirmarSalvarConfiguracao));

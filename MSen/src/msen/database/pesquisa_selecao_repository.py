@@ -35,7 +35,6 @@ class ConfiguracaoSelecaoPersistida:
     id_configuracao_selecao: int
     configuracao: ConfiguracaoSelecaoDezenas
     assinatura_persistida: str
-    versao_assinatura: int
     estado: str
     criada_em: datetime
     arquivada_em: datetime | None
@@ -84,7 +83,6 @@ class AlvoPesquisaEntrada:
     numero_concurso_corte: int
     id_resultado: int | None
     situacao: str
-    quantidade_configurada: int | None
     quantidade_acertos: int | None
     motivo: str | None = None
 
@@ -99,9 +97,8 @@ class AlvoPesquisaPersistido:
 
 
 COLUNAS_CONFIGURACAO = (
-    "id_configuracao_selecao, nome, fator_k, fator_j, modo_quantidade, "
-    "quantidade_dezenas, versao_calculo, assinatura_sha256, "
-    "versao_assinatura, estado, criada_em, arquivada_em"
+    "id_configuracao_selecao, nome, fator_k, fator_j, observacao, "
+    "assinatura_sha256, estado, criada_em, arquivada_em"
 )
 COLUNAS_EXECUCAO = (
     "id_execucao_selecao, id_configuracao_selecao, tipo_execucao, "
@@ -123,28 +120,18 @@ def _mapear_configuracao(linha: tuple[Any, ...]) -> ConfiguracaoSelecaoPersistid
             "CONFIGURACAO_NAO_ENCONTRADA",
             "A configuração da pesquisa não foi encontrada.",
         )
-    if len(linha) != 12:
-        raise ValueError("A configuração persistida deve possuir 12 colunas.")
+    if len(linha) != 9:
+        raise ValueError("A configuração persistida deve possuir 9 colunas.")
     configuracao = ConfiguracaoSelecaoDezenas(
         nome=linha[1], fator_k=linha[2], fator_j=linha[3],
-        modo_quantidade=linha[4], quantidade_dezenas=linha[5],
-        versao_calculo=linha[6],
+        observacao=linha[4],
     )
-    assinatura_persistida = _hash(linha[7].strip(), "assinatura_sha256")
-    versao_assinatura = linha[8]
-    if versao_assinatura not in (1, 2):
-        raise ErroRepositorioPesquisaSelecao(
-            "VERSAO_ASSINATURA_INVALIDA",
-            "A versão da assinatura da configuração é inválida.",
-        )
-    if versao_assinatura == 2 and assinatura_persistida != configuracao.assinatura_sha256:
-        raise ErroRepositorioPesquisaSelecao(
-            "ASSINATURA_DIVERGENTE",
-            "Os dados internos da configuração estão inconsistentes. Nenhuma alteração foi realizada.",
-        )
+    assinatura_persistida = _hash(linha[5].strip(), "assinatura_sha256")
+    # Assinaturas anteriores à migração 039 são preservadas para manter o
+    # vínculo auditável das execuções existentes.
     return ConfiguracaoSelecaoPersistida(
-        linha[0], configuracao, assinatura_persistida, versao_assinatura,
-        linha[9], linha[10], linha[11]
+        linha[0], configuracao, assinatura_persistida,
+        linha[6], linha[7], linha[8]
     )
 
 
@@ -195,28 +182,14 @@ class RepositorioPesquisaSelecao:
             with self._conexao.transaction():
                 with self._conexao.cursor() as cursor:
                     cursor.execute(
-                        "SELECT 1 FROM configuracoes_pesquisa_selecao "
-                        "WHERE LOWER(BTRIM(nome))=LOWER(BTRIM(%s)) LIMIT 1",
-                        (configuracao.nome,),
-                    )
-                    if cursor.fetchone() is not None:
-                        raise ErroRepositorioPesquisaSelecao(
-                            "NOME_CONFIGURACAO_EXISTENTE",
-                            "Já existe uma configuração salva com esse nome. Escolha outro nome.",
-                        )
-                    cursor.execute(
                         "INSERT INTO configuracoes_pesquisa_selecao "
-                        "(nome, fator_k, fator_j, modo_quantidade, "
-                        "quantidade_dezenas, versao_calculo, assinatura_sha256, "
-                        "versao_assinatura) "
-                        "VALUES (%s,%s,%s,%s,%s,%s,%s,2) "
-                        "ON CONFLICT (assinatura_sha256) DO NOTHING "
+                        "(nome, fator_k, fator_j, observacao, assinatura_sha256) "
+                        "VALUES (%s,%s,%s,%s,%s) "
+                        "ON CONFLICT (fator_k, fator_j) DO NOTHING "
                         f"RETURNING {COLUNAS_CONFIGURACAO}",
                         (
                             configuracao.nome, configuracao.fator_k,
-                            configuracao.fator_j, configuracao.modo_quantidade,
-                            configuracao.quantidade_dezenas,
-                            configuracao.versao_calculo,
+                            configuracao.fator_j, configuracao.observacao,
                             configuracao.assinatura_sha256,
                         ),
                     )
@@ -225,19 +198,14 @@ class RepositorioPesquisaSelecao:
                         cursor.execute(
                             f"SELECT {COLUNAS_CONFIGURACAO} "
                             "FROM configuracoes_pesquisa_selecao "
-                            "WHERE assinatura_sha256=%s",
-                            (configuracao.assinatura_sha256,),
+                            "WHERE fator_k=%s AND fator_j=%s",
+                            (configuracao.fator_k, configuracao.fator_j),
                         )
                         linha = cursor.fetchone()
                     return _mapear_configuracao(linha)
         except ErroRepositorioPesquisaSelecao:
             raise
         except psycopg.errors.UniqueViolation as erro:
-            if erro.diag.constraint_name == "uk_config_pesquisa_nome_normalizado":
-                raise ErroRepositorioPesquisaSelecao(
-                    "NOME_CONFIGURACAO_EXISTENTE",
-                    "Já existe uma configuração salva com esse nome. Escolha outro nome.",
-                ) from None
             raise ErroRepositorioPesquisaSelecao(
                 "FALHA_CONFIGURACAO",
                 "Não foi possível gravar a configuração da pesquisa.",
@@ -248,6 +216,117 @@ class RepositorioPesquisaSelecao:
                 "Não foi possível gravar a configuração da pesquisa.",
             ) from None
 
+    def criar_configuracao(
+        self, configuracao: ConfiguracaoSelecaoDezenas
+    ) -> ConfiguracaoSelecaoPersistida:
+        if not isinstance(configuracao, ConfiguracaoSelecaoDezenas):
+            raise TypeError("configuracao deve ser ConfiguracaoSelecaoDezenas.")
+        try:
+            with self._conexao.transaction():
+                with self._conexao.cursor() as cursor:
+                    cursor.execute(
+                        "INSERT INTO configuracoes_pesquisa_selecao "
+                        "(nome,fator_k,fator_j,observacao,assinatura_sha256) "
+                        "VALUES (%s,%s,%s,%s,%s) "
+                        f"RETURNING {COLUNAS_CONFIGURACAO}",
+                        (
+                            configuracao.nome, configuracao.fator_k,
+                            configuracao.fator_j, configuracao.observacao,
+                            configuracao.assinatura_sha256,
+                        ),
+                    )
+                    return _mapear_configuracao(cursor.fetchone())
+        except psycopg.errors.UniqueViolation:
+            raise ErroRepositorioPesquisaSelecao(
+                "CONFIGURACAO_DUPLICADA",
+                "Já existe uma configuração com os mesmos fatores k e j.",
+            ) from None
+        except psycopg.Error:
+            raise ErroRepositorioPesquisaSelecao(
+                "FALHA_CONFIGURACAO",
+                "Não foi possível gravar a configuração da pesquisa.",
+            ) from None
+
+    def atualizar_configuracao(
+        self, id_configuracao_selecao: int,
+        configuracao: ConfiguracaoSelecaoDezenas,
+    ) -> ConfiguracaoSelecaoPersistida:
+        self._validar_identificador_configuracao(id_configuracao_selecao)
+        if not isinstance(configuracao, ConfiguracaoSelecaoDezenas):
+            raise TypeError("configuracao deve ser ConfiguracaoSelecaoDezenas.")
+        try:
+            with self._conexao.transaction():
+                with self._conexao.cursor() as cursor:
+                    self._impedir_configuracao_utilizada(cursor, id_configuracao_selecao)
+                    cursor.execute(
+                        "UPDATE configuracoes_pesquisa_selecao SET "
+                        "nome=%s,fator_k=%s,fator_j=%s,observacao=%s,"
+                        "assinatura_sha256=%s "
+                        "WHERE id_configuracao_selecao=%s AND estado='DISPONIVEL' "
+                        f"RETURNING {COLUNAS_CONFIGURACAO}",
+                        (
+                            configuracao.nome, configuracao.fator_k,
+                            configuracao.fator_j, configuracao.observacao,
+                            configuracao.assinatura_sha256,
+                            id_configuracao_selecao,
+                        ),
+                    )
+                    return _mapear_configuracao(cursor.fetchone())
+        except ErroRepositorioPesquisaSelecao:
+            raise
+        except psycopg.errors.UniqueViolation:
+            raise ErroRepositorioPesquisaSelecao(
+                "CONFIGURACAO_DUPLICADA",
+                "Já existe uma configuração com os mesmos fatores k e j.",
+            ) from None
+        except psycopg.Error:
+            raise ErroRepositorioPesquisaSelecao(
+                "FALHA_ATUALIZACAO_CONFIGURACAO",
+                "Não foi possível alterar a configuração.",
+            ) from None
+
+    def excluir_configuracao(self, id_configuracao_selecao: int) -> None:
+        self._validar_identificador_configuracao(id_configuracao_selecao)
+        try:
+            with self._conexao.transaction():
+                with self._conexao.cursor() as cursor:
+                    self._impedir_configuracao_utilizada(cursor, id_configuracao_selecao)
+                    cursor.execute(
+                        "DELETE FROM configuracoes_pesquisa_selecao "
+                        "WHERE id_configuracao_selecao=%s AND estado='DISPONIVEL' "
+                        "RETURNING id_configuracao_selecao",
+                        (id_configuracao_selecao,),
+                    )
+                    if cursor.fetchone() is None:
+                        raise ErroRepositorioPesquisaSelecao(
+                            "CONFIGURACAO_NAO_ENCONTRADA",
+                            "A configuração da pesquisa não foi encontrada.",
+                        )
+        except ErroRepositorioPesquisaSelecao:
+            raise
+        except psycopg.Error:
+            raise ErroRepositorioPesquisaSelecao(
+                "FALHA_EXCLUSAO_CONFIGURACAO",
+                "Não foi possível excluir a configuração.",
+            ) from None
+
+    @staticmethod
+    def _validar_identificador_configuracao(identificador: int) -> None:
+        if isinstance(identificador, bool) or not isinstance(identificador, int) or identificador <= 0:
+            raise ValueError("id_configuracao_selecao deve ser inteiro positivo.")
+
+    @staticmethod
+    def _impedir_configuracao_utilizada(cursor, identificador: int) -> None:
+        cursor.execute(
+            "SELECT 1 FROM execucoes_pesquisa_selecao "
+            "WHERE id_configuracao_selecao=%s LIMIT 1",
+            (identificador,),
+        )
+        if cursor.fetchone() is not None:
+            raise ErroRepositorioPesquisaSelecao(
+                "CONFIGURACAO_EM_USO",
+                "Esta configuração já foi utilizada e não pode ser alterada ou excluída.",
+            )
     def listar_configuracoes(self) -> tuple[ConfiguracaoSelecaoPersistida, ...]:
         try:
             with self._conexao.transaction():
@@ -314,19 +393,19 @@ class RepositorioPesquisaSelecao:
                     cursor.execute(
                         "INSERT INTO execucoes_pesquisa_selecao "
                         "(id_configuracao_selecao, tipo_execucao, configuracao_json, "
-                        "assinatura_configuracao, assinatura_resultados, versao_calculo, "
+                        "assinatura_configuracao, assinatura_resultados, "
                         "concurso_corte_origem, concurso_alvo_inicial, "
                         "concurso_alvo_final, total_alvos) "
-                        "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) "
+                        "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) "
                         "ON CONFLICT (tipo_execucao, assinatura_configuracao, "
-                        "assinatura_resultados, versao_calculo, concurso_alvo_inicial, "
+                        "assinatura_resultados, concurso_alvo_inicial, "
                         "concurso_alvo_final) DO NOTHING "
                         f"RETURNING {COLUNAS_EXECUCAO}",
                         (
                             configuracao.id_configuracao_selecao, tipo,
                             Jsonb(config.conteudo_assinavel()),
                             configuracao.assinatura_persistida, assinatura_origem,
-                            config.versao_calculo, concurso_corte_origem,
+                            concurso_corte_origem,
                             concurso_alvo_inicial, concurso_alvo_final, total,
                         ),
                     )
@@ -336,11 +415,11 @@ class RepositorioPesquisaSelecao:
                             f"SELECT {COLUNAS_EXECUCAO} "
                             "FROM execucoes_pesquisa_selecao WHERE "
                             "tipo_execucao=%s AND assinatura_configuracao=%s "
-                            "AND assinatura_resultados=%s AND versao_calculo=%s "
+                            "AND assinatura_resultados=%s "
                             "AND concurso_alvo_inicial=%s AND concurso_alvo_final=%s",
                             (
                                 tipo, configuracao.assinatura_persistida, assinatura_origem,
-                                config.versao_calculo, concurso_alvo_inicial,
+                                concurso_alvo_inicial,
                                 concurso_alvo_final,
                             ),
                         )
@@ -519,16 +598,7 @@ class RepositorioPesquisaSelecao:
         itens = _validar_avaliacoes(avaliacoes)
         aprovadas = sum(item.aprovada for item in itens)
         retornadas = sum(item.retornada for item in itens)
-        configurada = alvo.quantidade_configurada
-        if configurada is None:
-            esperado = aprovadas
-            limite_nao_atingido = False
-        else:
-            if isinstance(configurada, bool) or not 6 <= configurada <= 60:
-                raise ValueError("quantidade_configurada deve ficar entre 6 e 60.")
-            esperado = min(aprovadas, configurada)
-            limite_nao_atingido = aprovadas < configurada
-        if retornadas != esperado:
+        if retornadas != aprovadas:
             raise ValueError("A quantidade retornada diverge da configuração.")
         if alvo.quantidade_acertos is not None and not 0 <= alvo.quantidade_acertos <= min(6, retornadas):
             raise ValueError("quantidade_acertos inválida.")
@@ -540,19 +610,18 @@ class RepositorioPesquisaSelecao:
                         "INSERT INTO alvos_pesquisa_selecao "
                         "(id_execucao_selecao, numero_concurso_alvo, "
                         "numero_concurso_corte, id_resultado, situacao, "
-                        "quantidade_configurada, quantidade_aprovada, "
-                        "quantidade_retornada, limite_nao_atingido, "
+                        "quantidade_aprovada, quantidade_retornada, "
                         "quantidade_acertos, classe_acerto, "
                         "quantidade_combinacoes_brutas, motivo, conferido_em) "
-                        "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,"
+                        "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,"
                         "CASE WHEN %s='AVALIADO' THEN CURRENT_TIMESTAMP ELSE NULL END) "
                         "ON CONFLICT (id_execucao_selecao, numero_concurso_alvo) "
                         "DO NOTHING RETURNING id_alvo_selecao",
                         (
                             id_execucao_selecao, alvo.numero_concurso_alvo,
                             alvo.numero_concurso_corte, alvo.id_resultado,
-                            alvo.situacao, configurada, aprovadas, retornadas,
-                            limite_nao_atingido, alvo.quantidade_acertos,
+                            alvo.situacao, aprovadas, retornadas,
+                            alvo.quantidade_acertos,
                             alvo.quantidade_acertos, combinacoes, alvo.motivo,
                             alvo.situacao,
                         ),
