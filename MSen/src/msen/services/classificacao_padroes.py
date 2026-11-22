@@ -1,34 +1,32 @@
 """Recálculo transacional das classificações históricas por grupo."""
 
 from dataclasses import dataclass
-from datetime import date
-from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 import psycopg
 
 from msen.database import (
     RepositorioClassificacoesPadrao,
-    RepositorioGruposPadroes,
     RepositorioPadroes,
     RepositorioResultados,
 )
-from msen.modelos import ResultadoEntrada
 from msen.padroes import (
-    CODIGO_DUAS_SEQUENCIAIS,
-    CODIGO_GRUPO_SEQUENCIAIS,
-    CODIGO_MAIS_DE_TRES_SEQUENCIAIS,
-    CODIGO_TRES_SEQUENCIAIS,
-    calcular_estatisticas_sequenciais,
+    CHAVE_DUAS_SEQUENCIAIS,
+    CHAVE_MAIS_DE_TRES_SEQUENCIAIS,
+    CHAVE_TRES_SEQUENCIAIS,
     classificar_grupo_dezenas_sequenciais,
 )
 
 
-CODIGOS_SEQUENCIAIS = (
-    CODIGO_DUAS_SEQUENCIAIS,
-    CODIGO_TRES_SEQUENCIAIS,
-    CODIGO_MAIS_DE_TRES_SEQUENCIAIS,
+CHAVES_SEQUENCIAIS = (
+    CHAVE_DUAS_SEQUENCIAIS,
+    CHAVE_TRES_SEQUENCIAIS,
+    CHAVE_MAIS_DE_TRES_SEQUENCIAIS,
 )
-SEIS_CASAS = Decimal("0.000001")
+FUNCOES_POR_CHAVE = {
+    CHAVE_DUAS_SEQUENCIAIS: "msen.padroes.sequenciais.detectar_duas_dezenas_sequenciais",
+    CHAVE_TRES_SEQUENCIAIS: "msen.padroes.sequenciais.detectar_tres_dezenas_sequenciais",
+    CHAVE_MAIS_DE_TRES_SEQUENCIAIS: "msen.padroes.sequenciais.detectar_mais_de_tres_dezenas_sequenciais",
+}
 
 
 class ErroRecalculoClassificacao(RuntimeError):
@@ -43,7 +41,8 @@ class ErroRecalculoClassificacao(RuntimeError):
 class ContagemClassificacao:
     """Quantidade calculada para um padrão estudado."""
 
-    padrao_cod: str
+    id_padrao: int
+    padrao_nome: str
     quantidade: int
 
 
@@ -51,41 +50,11 @@ class ContagemClassificacao:
 class RelatorioRecalculoClassificacao:
     """Resumo imutável de uma execução completa do classificador piloto."""
 
-    grupo_cod: str
+    id_grupo: int
+    grupo_nome: str
     versao_calculo: int
     resultados_analisados: int
     contagens: tuple[ContagemClassificacao, ...]
-
-
-@dataclass(frozen=True, slots=True)
-class ClassePerfilPadrao:
-    """Frequência e percentuais de uma classe no espaço amostral analisado."""
-
-    padrao_cod: str
-    quantidade: int
-    percentual_total: Decimal
-    percentual_classificados: Decimal | None
-    intervalo_medio: Decimal | None
-    desvio_padrao: Decimal | None
-    raro: bool
-
-
-@dataclass(frozen=True, slots=True)
-class PerfilClassificacaoGrupo:
-    """Perfil reconciliado de um grupo, sem ativar qualquer exclusão."""
-
-    grupo_cod: str
-    total_resultados: int
-    total_classificados: int
-    limite_raridade_percentual: Decimal
-    operador_raridade: str
-    numero_ap_inicial: int | None
-    numero_ap_final: int | None
-    data_inicial: date | None
-    data_final: date | None
-    versoes_calculo: tuple[int, ...]
-    classes: tuple[ClassePerfilPadrao, ...]
-    padroes_raros: tuple[str, ...]
 
 
 def _listar_todos_resultados(
@@ -104,36 +73,12 @@ def _listar_todos_resultados(
         deslocamento += pagina
 
 
-def _percentual(quantidade: int, denominador: int) -> Decimal:
-    """Calcula percentual com seis casas; devolve zero para amostra vazia."""
-
-    if denominador == 0:
-        return Decimal(0).quantize(SEIS_CASAS)
-    return (
-        Decimal(quantidade) * Decimal(100) / Decimal(denominador)
-    ).quantize(SEIS_CASAS, rounding=ROUND_HALF_UP)
-
-
-def _validar_limite_raridade(valor: Decimal | int | str) -> Decimal:
-    """Normaliza um limite percentual entre zero e cem com seis casas."""
-
-    if isinstance(valor, bool) or not isinstance(valor, (Decimal, int, str)):
-        raise TypeError("O limite de raridade deve ser Decimal, inteiro ou texto numérico.")
-    try:
-        limite = Decimal(valor)
-    except (InvalidOperation, ValueError) as erro:
-        raise ValueError("O limite de raridade deve ser numérico.") from erro
-    if not limite.is_finite() or not Decimal(0) <= limite <= Decimal(100):
-        raise ValueError("O limite de raridade deve estar entre 0 e 100.")
-    return limite.quantize(SEIS_CASAS, rounding=ROUND_HALF_UP)
-
-
 def recalcular_classificacoes_grupo_sequenciais(
     conexao: psycopg.Connection,
     *,
     versao_calculo: int = 1,
 ) -> RelatorioRecalculoClassificacao:
-    """Classifica e persiste todo o histórico no grupo sequencial PG_001.
+    """Classifica e persiste todo o histórico do grupo sequencial.
 
     O grupo e os três padrões são resolvidos pelos códigos estáveis. Toda a
     leitura, classificação e gravação ocorre em uma transação. Uma falha desfaz
@@ -149,22 +94,20 @@ def recalcular_classificacoes_grupo_sequenciais(
         raise ValueError("versao_calculo deve ser positiva.")
 
     resultados_repo = RepositorioResultados(conexao)
-    grupos_repo = RepositorioGruposPadroes(conexao)
     padroes_repo = RepositorioPadroes(conexao)
     classificacoes_repo = RepositorioClassificacoesPadrao(conexao)
 
     with conexao.transaction():
-        grupos = {grupo.grupo_cod: grupo for grupo in grupos_repo.listar()}
-        grupo = grupos.get(CODIGO_GRUPO_SEQUENCIAIS)
-        if grupo is None:
-            raise ErroRecalculoClassificacao(
-                "GRUPO_AUSENTE", "O grupo sequencial PG_001 não está cadastrado."
-            )
-        padroes = {
-            padrao.padrao_cod: padrao
-            for padrao in padroes_repo.listar(CODIGO_GRUPO_SEQUENCIAIS)
+        por_funcao = {
+            padrao.funcao_detectora: padrao
+            for padrao in padroes_repo.listar()
+            if padrao.funcao_detectora in FUNCOES_POR_CHAVE.values()
         }
-        ausentes = tuple(codigo for codigo in CODIGOS_SEQUENCIAIS if codigo not in padroes)
+        padroes = {
+            chave: por_funcao.get(funcao)
+            for chave, funcao in FUNCOES_POR_CHAVE.items()
+        }
+        ausentes = tuple(chave for chave, padrao in padroes.items() if padrao is None)
         if ausentes:
             raise ErroRecalculoClassificacao(
                 "PADROES_AUSENTES",
@@ -172,185 +115,44 @@ def recalcular_classificacoes_grupo_sequenciais(
             )
 
         resultados = _listar_todos_resultados(resultados_repo)
-        contagens: dict[str, int] = {
-            CODIGO_DUAS_SEQUENCIAIS: 0,
-            CODIGO_TRES_SEQUENCIAIS: 0,
-            CODIGO_MAIS_DE_TRES_SEQUENCIAIS: 0,
-        }
+        ids_grupos = {padrao.id_grupo for padrao in padroes.values()}
+        if len(ids_grupos) != 1:
+            raise ErroRecalculoClassificacao(
+                "GRUPOS_DIVERGENTES", "Os padrões sequenciais não pertencem ao mesmo grupo."
+            )
+        id_grupo = ids_grupos.pop()
+        grupo_nome = next(iter(padroes.values())).grupo_nome
+        contagens: dict[str, int] = {chave: 0 for chave in CHAVES_SEQUENCIAIS}
         identificados: list[int] = []
         for resultado in resultados:
             decisao = classificar_grupo_dezenas_sequenciais(
                 resultado.resultado.resultados
             )
-            if decisao.padrao_cod is not None:
-                padrao = padroes[decisao.padrao_cod]
+            if decisao.chave_padrao is not None:
+                padrao = padroes[decisao.chave_padrao]
                 classificacoes_repo.salvar(
                     resultado.id_resultado,
-                    grupo.id_grupo,
+                    id_grupo,
                     id_padrao=padrao.id_padrao,
                     versao_calculo=versao_calculo,
                 )
                 identificados.append(resultado.id_resultado)
-                contagens[decisao.padrao_cod] += 1
+                contagens[decisao.chave_padrao] += 1
         classificacoes_repo.excluir_nao_identificados(
-            grupo.id_grupo, tuple(identificados)
+            id_grupo, tuple(identificados)
         )
 
     return RelatorioRecalculoClassificacao(
-        grupo_cod=CODIGO_GRUPO_SEQUENCIAIS,
+        id_grupo=id_grupo,
+        grupo_nome=grupo_nome,
         versao_calculo=versao_calculo,
         resultados_analisados=len(resultados),
         contagens=tuple(
-            ContagemClassificacao(codigo, contagens[codigo])
-            for codigo in CODIGOS_SEQUENCIAIS
-        ),
-    )
-
-
-def calcular_perfil_grupo_sequenciais(
-    conexao: psycopg.Connection,
-    *,
-    limite_raridade_percentual: Decimal | int | str,
-    numero_ap_ate: int | None = None,
-    data_ate: date | None = None,
-    sincronizar_catalogo: bool = True,
-) -> PerfilClassificacaoGrupo:
-    """Calcula frequências do PG_001 e apenas indica padrões abaixo do limite.
-
-    O denominador oficial é o total de resultados. A função exige que todos já
-    reconcilia as ocorrências persistidas, sincroniza as estatísticas completas
-    de `PD_001`–`PD_003` e não aciona o screener. O denominador permanece sendo
-    todo o histórico, mesmo quando um resultado não atende a padrão estudado.
-    """
-
-    if not isinstance(conexao, psycopg.Connection):
-        raise TypeError("O perfil exige uma conexão Psycopg válida.")
-    limite = _validar_limite_raridade(limite_raridade_percentual)
-    if numero_ap_ate is not None:
-        if isinstance(numero_ap_ate, bool) or not isinstance(numero_ap_ate, int):
-            raise TypeError("numero_ap_ate deve ser inteiro ou nulo.")
-        if numero_ap_ate <= 0:
-            raise ValueError("numero_ap_ate deve ser positivo.")
-    if data_ate is not None and not isinstance(data_ate, date):
-        raise TypeError("data_ate deve ser date ou nula.")
-    if numero_ap_ate is not None and data_ate is not None:
-        raise ValueError("Informe somente um tipo de corte histórico.")
-    if not isinstance(sincronizar_catalogo, bool):
-        raise TypeError("sincronizar_catalogo deve ser booleano.")
-    if sincronizar_catalogo and (numero_ap_ate is not None or data_ate is not None):
-        raise ValueError("Um perfil com corte não pode substituir o catálogo global.")
-    resultados_repo = RepositorioResultados(conexao)
-    grupos_repo = RepositorioGruposPadroes(conexao)
-    padroes_repo = RepositorioPadroes(conexao)
-    classificacoes_repo = RepositorioClassificacoesPadrao(conexao)
-
-    with conexao.transaction():
-        grupos = {grupo.grupo_cod: grupo for grupo in grupos_repo.listar()}
-        grupo = grupos.get(CODIGO_GRUPO_SEQUENCIAIS)
-        if grupo is None:
-            raise ErroRecalculoClassificacao(
-                "GRUPO_AUSENTE", "O grupo sequencial PG_001 não está cadastrado."
+            ContagemClassificacao(
+                padroes[chave].id_padrao,
+                padroes[chave].padrao_nome,
+                contagens[chave],
             )
-        padroes = {
-            padrao.padrao_cod: padrao
-            for padrao in padroes_repo.listar(CODIGO_GRUPO_SEQUENCIAIS)
-        }
-        ausentes = tuple(codigo for codigo in CODIGOS_SEQUENCIAIS if codigo not in padroes)
-        if ausentes:
-            raise ErroRecalculoClassificacao(
-                "PADROES_AUSENTES",
-                "O grupo sequencial não possui todos os padrões classificáveis.",
-            )
-
-        todos_resultados = _listar_todos_resultados(resultados_repo)
-        resultados = tuple(
-            item
-            for item in todos_resultados
-            if (numero_ap_ate is None or item.numero_ap <= numero_ap_ate)
-            and (data_ate is None or item.resultado.data_resultado <= data_ate)
-        )
-        todas_classificacoes = classificacoes_repo.listar_por_grupo(grupo.id_grupo)
-        classificacao_por_resultado = {
-            item.id_resultado: item for item in todas_classificacoes
-        }
-        classificacoes = tuple(
-            classificacao_por_resultado[item.id_resultado]
-            for item in resultados
-            if item.id_resultado in classificacao_por_resultado
-        )
-        codigo_por_id = {padrao.id_padrao: codigo for codigo, padrao in padroes.items()}
-        contagens: dict[str, int] = {codigo: 0 for codigo in CODIGOS_SEQUENCIAIS}
-        for classificacao in classificacoes:
-            codigo = codigo_por_id.get(classificacao.id_padrao)
-            if codigo is None:
-                raise ErroRecalculoClassificacao(
-                    "PADRAO_FORA_DO_GRUPO",
-                    "Uma classificação referencia padrão inesperado para PG_001.",
-                )
-            contagens[codigo] += 1
-        if sum(contagens.values()) != len(classificacoes):
-            raise ErroRecalculoClassificacao(
-                "TOTAL_DIVERGENTE", "As ocorrências não reconciliam com as classificações."
-            )
-
-        serie = tuple(
-            ResultadoEntrada(
-                data_resultado=item.resultado.data_resultado,
-                numero_ap=item.resultado.numero_ap,
-                res_01=item.resultado.res_01,
-                res_02=item.resultado.res_02,
-                res_03=item.resultado.res_03,
-                res_04=item.resultado.res_04,
-                res_05=item.resultado.res_05,
-                res_06=item.resultado.res_06,
-            )
-            for item in resultados
-        )
-        estatisticas = calcular_estatisticas_sequenciais(serie)
-        estatistica_por_codigo = {
-            item.padrao_cod: item for item in estatisticas
-        }
-        for estatistica in estatisticas:
-            if estatistica.num_oco != contagens[estatistica.padrao_cod]:
-                raise ErroRecalculoClassificacao(
-                    "DETECTOR_DIVERGENTE",
-                    "A contagem das classificações diverge do detector histórico.",
-                )
-            if sincronizar_catalogo:
-                padroes_repo.atualizar_estatistica(estatistica, len(resultados))
-
-    total = len(resultados)
-    total_classificados = sum(contagens.values())
-    classes = tuple(
-        ClassePerfilPadrao(
-            padrao_cod=codigo,
-            quantidade=contagens[codigo],
-            percentual_total=_percentual(contagens[codigo], total),
-            percentual_classificados=_percentual(contagens[codigo], total_classificados),
-            intervalo_medio=estatistica_por_codigo[codigo].intervalo_medio,
-            desvio_padrao=estatistica_por_codigo[codigo].desv_padrao,
-            raro=(
-                total > 0
-                and _percentual(contagens[codigo], total) < limite
-            ),
-        )
-        for codigo in CODIGOS_SEQUENCIAIS
-    )
-    return PerfilClassificacaoGrupo(
-        grupo_cod=CODIGO_GRUPO_SEQUENCIAIS,
-        total_resultados=total,
-        total_classificados=total_classificados,
-        limite_raridade_percentual=limite,
-        operador_raridade="<",
-        numero_ap_inicial=None if not resultados else resultados[0].numero_ap,
-        numero_ap_final=None if not resultados else resultados[-1].numero_ap,
-        data_inicial=None if not resultados else resultados[0].resultado.data_resultado,
-        data_final=None if not resultados else resultados[-1].resultado.data_resultado,
-        versoes_calculo=tuple(sorted({item.versao_calculo for item in classificacoes})),
-        classes=classes,
-        padroes_raros=tuple(
-            item.padrao_cod
-            for item in classes
-            if item.raro
+            for chave in CHAVES_SEQUENCIAIS
         ),
     )

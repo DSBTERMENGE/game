@@ -31,10 +31,6 @@ from .grupos_padroes import (
     listar_grupos_padroes_do_banco,
 )
 from .screener import GerenciadorExecucoesScreener, screener_api
-from .perfis_padroes import (
-    calcular_perfil_no_banco,
-    perfis_padroes_api,
-)
 from .distribuicoes import calcular_distribuicoes_no_banco, distribuicoes_api
 from .screener_extensivel_service import (
     gerar_quadro_screener_extensivel, gerar_quadro_screener_integral,
@@ -54,6 +50,8 @@ from .selecao_dezenas import (
     detalhar_previsao_no_banco,
     listar_configuracoes_no_banco,
     listar_previsoes_configuracao_no_banco,
+    registrar_selecao_aprovada_no_banco,
+    gerar_excel_selecao_no_banco,
     persistir_jogos_no_banco,
     preparar_pesquisa_no_banco,
     preparar_backtest_no_banco,
@@ -111,7 +109,6 @@ def criar_app(configuracao: Mapping[str, Any] | None = None) -> Flask:
         GERAR_QUADRO_SCREENER=gerar_quadro_screener_extensivel,
         GERAR_QUADRO_SCREENER_INTEGRAL=gerar_quadro_screener_integral,
         GERENCIADOR_SCREENER=GerenciadorExecucoesScreener(),
-        CALCULAR_PERFIL_PADROES=calcular_perfil_no_banco,
         CALCULAR_DISTRIBUICOES=calcular_distribuicoes_no_banco,
         CONSULTAR_ESTADO_FREQUENCIA=consultar_estado_no_banco,
         CONSULTAR_FOTOGRAFIA_FREQUENCIA=consultar_fotografia_no_banco,
@@ -129,6 +126,8 @@ def criar_app(configuracao: Mapping[str, Any] | None = None) -> Flask:
         PREVIA_JOGOS_SELECAO=previa_jogos_no_banco,
         PERSISTIR_JOGOS_SELECAO=persistir_jogos_no_banco,
         APLICAR_SCREENER_SELECAO=aplicar_screener_selecao,
+        REGISTRAR_SELECAO_APROVADA=registrar_selecao_aprovada_no_banco,
+        GERAR_EXCEL_SELECAO_APROVADA=gerar_excel_selecao_no_banco,
         LISTAR_GESTAO_DESENVOLVIMENTO=listar_gestao_desenvolvimento_no_banco,
         CONSULTAR_GESTAO_DESENVOLVIMENTO=consultar_gestao_desenvolvimento_no_banco,
         HISTORICO_GESTAO_DESENVOLVIMENTO=historico_gestao_desenvolvimento_no_banco,
@@ -168,7 +167,6 @@ def criar_app(configuracao: Mapping[str, Any] | None = None) -> Flask:
     app.register_blueprint(padroes_api)
     app.register_blueprint(grupos_padroes_api)
     app.register_blueprint(screener_api)
-    app.register_blueprint(perfis_padroes_api)
     app.register_blueprint(distribuicoes_api)
     app.register_blueprint(frequencias_api)
     app.register_blueprint(selecao_dezenas_api)

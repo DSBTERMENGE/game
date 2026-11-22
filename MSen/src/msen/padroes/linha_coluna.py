@@ -3,7 +3,7 @@
 from .entrada import validar_dezenas
 
 
-CODIGO_UMA_LINHA_UMA_COLUNA = "PD_010"
+CHAVE_UMA_LINHA_UMA_COLUNA = "dezenas_em_uma_linha_e_uma_coluna"
 
 
 def _posicao(dezena: int) -> tuple[int, int]:

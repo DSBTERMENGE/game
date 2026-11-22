@@ -32,9 +32,9 @@ class RepositorioValidacaoMapeamentoTestCase(unittest.TestCase):
         linha = (
             7, 100, 4, 9, 10, 13, 39, 52, 3, "PAD_SEQ", "Sequenciais",
             "PADRAO", "msen.padroes.classificar", "PADRAO", "a" * 64,
-            "APROVADO", "PG_001", "Sequenciais", True, None, None,
-            "PADRAO_IDENTIFICADO", "PD_002", "Duas sequenciais",
-            "PADRAO_IDENTIFICADO", "PD_002", "Duas sequenciais", None, None,
+            "APROVADO", 1, "Sequenciais", True, None, None,
+            "PADRAO_IDENTIFICADO", 2, "Duas sequenciais",
+            "PADRAO_IDENTIFICADO", 2, "Duas sequenciais", None, None,
             True, "S",
         )
         avaliacao = _linha_para_avaliacao(linha)
@@ -53,13 +53,13 @@ class RepositorioValidacaoMapeamentoTestCase(unittest.TestCase):
         )
         avaliacao = _linha_para_avaliacao(linha)
         self.assertEqual(Decimal("21"), avaliacao.valor_esperado)
-        self.assertIsNone(avaliacao.grupo_codigo)
+        self.assertIsNone(avaliacao.id_grupo)
 
     def test_mapeia_resposta_categorica(self):
         linha = (
             9, 102, 1, 7, 25, 29, 44, 49, 20, "PAD_PG_004", "Diagonais",
             "PADRAO", "msen.validacao.calcular", "CATEGORICO", "c" * 64,
-            "APROVADO", "PG_004", "Arranjos diagonais", True, None, None,
+            "APROVADO", 4, "Arranjos diagonais", True, None, None,
             None, None, None, None, None, None,
             "0D0E|0D1E|1D0E|1D1E", "0D0E|0D1E|1D0E|1D1E", True, "S",
         )

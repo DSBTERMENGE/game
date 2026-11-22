@@ -35,7 +35,7 @@ class DefinicaoCriterio:
     tipo_resultado: str
     regra: str
     precisao_decimal: int | None = None
-    grupo_codigo: str | None = None
+    funcao_vinculo: Callable | None = None
     dependencias: tuple[Callable, ...] = ()
 
     @property
@@ -58,10 +58,16 @@ class DefinicaoCriterio:
             "codigo": self.codigo, "categoria": self.categoria,
             "tipo_resultado": self.tipo_resultado,
             "precisao_decimal": self.precisao_decimal,
-            "grupo_codigo": self.grupo_codigo, "regra": self.regra,
+            "funcao_vinculo": self.funcao_vinculo_python, "regra": self.regra,
         }
         serializado = json.dumps(dados, sort_keys=True, ensure_ascii=False)
         return hashlib.sha256(serializado.encode("utf-8")).hexdigest()
+
+    @property
+    def funcao_vinculo_python(self) -> str | None:
+        if self.funcao_vinculo is None:
+            return None
+        return f"{self.funcao_vinculo.__module__}.{self.funcao_vinculo.__qualname__}"
 
 
 class RegistroCriteriosValidacao:
@@ -83,7 +89,7 @@ def criar_definicao_criterio_diagonal() -> DefinicaoCriterio:
     from msen.padroes import analisar_assinaturas_diagonais
 
     return DefinicaoCriterio(
-        codigo="PAD_PG_004",
+        codigo="PAD_arranjos_diagonais",
         nome="Arranjos diagonais xDyE",
         categoria="PADRAO",
         funcao=calcular_categorias_diagonais,
@@ -93,7 +99,7 @@ def criar_definicao_criterio_diagonal() -> DefinicaoCriterio:
             "as assinaturas xDyE em ordem canônica; sem referência longa "
             "retorna SEM_REFERENCIA_LONGA."
         ),
-        grupo_codigo="PG_004",
+        funcao_vinculo=analisar_assinaturas_diagonais,
         dependencias=(analisar_assinaturas_diagonais,),
     )
 
@@ -112,19 +118,11 @@ def criar_registro_criterios_producao() -> RegistroCriteriosValidacao:
         DefinicaoCriterio("GEO_CENTRO_Y", "Centro de gravidade Y", "GEOMETRIA", calcular_centro_gravidade_y, "DECIMAL", "Coordenada Y do centroide ponderado; nula sem área positiva.", 12, dependencias=(calcular_area_e_centro_gravidade,)),
     ]
     detectores = criar_registro_detectores_aprovados()
-    grupos = {
-        "PD_001": "PG_001", "PD_002": "PG_001", "PD_003": "PG_001",
-        "PD_004": "PG_002", "PD_005": "PG_002", "PD_006": "PG_002",
-        "PD_007": "PG_003", "PD_008": "PG_003", "PD_009": "PG_003",
-        "PD_010": "PG_008",
-        "PD_011": "PG_007",
-    }
-    for codigo in detectores.codigos_registrados():
+    for chave in detectores.chaves_registradas():
         definicoes.append(DefinicaoCriterio(
-            f"PAD_{codigo}", f"Detector {codigo}", "PADRAO",
-            detectores.obter(codigo), "PADRAO",
-            f"Detecta exclusivamente a condição cadastrada como {codigo}.",
-            grupo_codigo=grupos[codigo],
+            f"PAD_{chave}", f"Detector {chave}", "PADRAO",
+            detectores.obter(chave), "PADRAO",
+            f"Detecta exclusivamente a condição cadastrada como {chave}.",
         ))
     definicoes.append(criar_definicao_criterio_diagonal())
     return RegistroCriteriosValidacao(tuple(definicoes))

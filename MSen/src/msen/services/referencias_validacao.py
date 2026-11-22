@@ -160,7 +160,7 @@ def aprovar_referencia_padrao(
                 )
             if id_padrao is not None:
                 cursor.execute(
-                    "SELECT padrao_cod FROM padroes_subgrupo "
+                    "SELECT id_padrao FROM padroes_subgrupo "
                     "WHERE id_grupo = %s AND id_padrao = %s",
                     (id_grupo, id_padrao),
                 )

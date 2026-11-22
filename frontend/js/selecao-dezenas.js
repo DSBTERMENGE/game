@@ -19,8 +19,15 @@ const e = Object.fromEntries([
   "previa-jogos-configuracao", "previa-jogos-dezenas", "previa-jogos-combinacoes",
   "previa-jogos-quantidade", "previa-jogos-valor-unitario",
   "previa-jogos-valor-previsto", "botao-iniciar-screener-jogos",
+  "dialogo-progresso-screener-jogos", "progresso-screener-jogos-etapa",
+  "progresso-screener-jogos-total", "progresso-screener-jogos-duracao",
   "resultado-screener-jogos", "screener-total-universo", "screener-total-examinado",
-  "screener-total-excluido", "screener-total-aprovado", "screener-estado-lista",
+  "screener-excluidos-estatisticos", "screener-excluidos-geometricos",
+  "screener-excluidos-padroes", "screener-total-excluido",
+  "screener-total-aprovado", "screener-estado-lista",
+  "botao-relatorio-detalhado-screener", "dialogo-relatorio-detalhado-screener",
+  "corpo-relatorio-detalhado-screener",
+  "botao-registrar-selecao", "botao-exportar-selecao",
   "screener-tabela-aprovadas", "screener-corpo-aprovadas",
   "dialogo-confirmar-registro", "registro-configuracao", "registro-concurso",
   "registro-corte", "registro-quantidade", "registro-dezenas", "registro-combinacoes",
@@ -41,13 +48,14 @@ const e = Object.fromEntries([
 let configuracoes = [];
 let alvoJogos = null;
 let previaJogos = null;
+let detalhamentoScreener = [];
+let combinacoesAprovadasScreener = [];
 let solicitacaoRegistro = null;
 let modalBacktest = null;
 let solicitacaoBacktest = null;
 let idBacktest = null;
 let contextoBacktest = null;
-const LIMITE_RARIDADE_SCREENER = "10.000000";
-
+let relogioProgressoScreener = null;
 async function respostaJson(resposta) {
   const dados = await resposta.json().catch(() => ({}));
   if (!resposta.ok) {
@@ -453,6 +461,10 @@ async function selecionarAlvoJogos(item) {
   e.botao_iniciar_screener_jogos.disabled = true;
   e.resultado_screener_jogos.hidden = true;
   e.screener_corpo_aprovadas.replaceChildren();
+  combinacoesAprovadasScreener = [];
+  e.botao_registrar_selecao.disabled = true;
+  e.botao_registrar_selecao.textContent = "Registrar seleção";
+  e.botao_exportar_selecao.disabled = true;
   e.painel_jogos.scrollIntoView({ behavior: "smooth", block: "center" });
 }
 
@@ -554,21 +566,30 @@ function conferirFormacaoJogos() {
 function renderizarResultadoScreener(resultado) {
   const aprovadas = Array.isArray(resultado.combinacoes_aprovadas)
     ? resultado.combinacoes_aprovadas : [];
+  detalhamentoScreener = Array.isArray(resultado.detalhamento) ? resultado.detalhamento : [];
+  combinacoesAprovadasScreener = aprovadas.map((jogo) => [...jogo]);
   e.resultado_screener_jogos.hidden = false;
   e.screener_total_universo.textContent = Number(resultado.total_universo ?? resultado.total_recebido).toLocaleString("pt-BR");
   e.screener_total_examinado.textContent = Number(resultado.total_recebido).toLocaleString("pt-BR");
+  e.screener_excluidos_estatisticos.textContent = Number(resultado.excluidos_estatisticos ?? 0).toLocaleString("pt-BR");
+  e.screener_excluidos_geometricos.textContent = Number(resultado.excluidos_geometricos ?? 0).toLocaleString("pt-BR");
+  e.screener_excluidos_padroes.textContent = Number(resultado.excluidos_padroes ?? 0).toLocaleString("pt-BR");
   e.screener_total_excluido.textContent = Number(resultado.total_excluido).toLocaleString("pt-BR");
-  e.screener_total_aprovado.textContent = Number(resultado.total_aprovado).toLocaleString("pt-BR");
+  const totalRecebido = Number(resultado.total_recebido);
+  const totalAprovado = Number(resultado.total_aprovado);
+  const percentualAprovado = totalRecebido > 0 ? totalAprovado * 100 / totalRecebido : 0;
+  e.screener_total_aprovado.textContent = `(${percentualAprovado.toLocaleString("pt-BR", {
+    minimumFractionDigits: 2, maximumFractionDigits: 2,
+  })}%) ${totalAprovado.toLocaleString("pt-BR")}`;
   e.screener_corpo_aprovadas.replaceChildren();
   aprovadas.forEach((combinacao, indice) => {
-    const linha = document.createElement("tr");
-    const ordem = document.createElement("td");
-    const dezenas = document.createElement("td");
-    ordem.textContent = String(indice + 1);
-    dezenas.textContent = formatarDezenas(combinacao);
-    linha.append(ordem, dezenas);
-    e.screener_corpo_aprovadas.append(linha);
+    const item = document.createElement("div");
+    item.className = "selecao-aprovadas-grade__item";
+    item.textContent = `${indice + 1}- ${formatarDezenas(combinacao)}`;
+    e.screener_corpo_aprovadas.append(item);
   });
+  e.botao_registrar_selecao.disabled = aprovadas.length === 0;
+  e.botao_exportar_selecao.disabled = aprovadas.length === 0;
   e.screener_tabela_aprovadas.hidden = aprovadas.length === 0;
   if (aprovadas.length === 0) {
     e.screener_estado_lista.textContent = "Nenhuma combinação foi aprovada pelo Screener.";
@@ -580,11 +601,77 @@ function renderizarResultadoScreener(resultado) {
   e.resultado_screener_jogos.scrollIntoView({ behavior: "smooth", block: "center" });
 }
 
+async function registrarSelecaoAprovada() {
+  if (!combinacoesAprovadasScreener.length) throw new Error("Não existem combinações aprovadas para registrar.");
+  e.botao_registrar_selecao.disabled = true;
+  const resultado = await respostaJson(await fetch(
+    `/api/selecao-dezenas/alvos/${alvoJogos}/selecao-aprovada`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ combinacoes: combinacoesAprovadasScreener }),
+    },
+  ));
+  e.botao_registrar_selecao.textContent = "Seleção registrada";
+  mensagem(`${Number(resultado.quantidade_combinacoes).toLocaleString("pt-BR")} combinações registradas para o concurso-alvo.`, "sucesso");
+}
+
+async function exportarSelecaoAprovada() {
+  if (!combinacoesAprovadasScreener.length) throw new Error("Não existem combinações aprovadas para exportar.");
+  const resposta = await fetch(
+    `/api/selecao-dezenas/alvos/${alvoJogos}/selecao-aprovada/excel`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ combinacoes: combinacoesAprovadasScreener }),
+    },
+  );
+  if (!resposta.ok) await respostaJson(resposta);
+  const endereco = URL.createObjectURL(await resposta.blob());
+  const link = document.createElement("a");
+  link.href = endereco;
+  link.download = `selecao_concurso_${previaJogos.concurso}.xlsx`;
+  link.click();
+  URL.revokeObjectURL(endereco);
+  mensagem("Arquivo Excel gerado e enviado para a pasta de downloads.", "sucesso");
+}
+
+function abrirRelatorioDetalhadoScreener() {
+  const linhas = [];
+  detalhamentoScreener.forEach((grupo) => {
+    const linhaGrupo = document.createElement("tr");
+    linhaGrupo.className = "selecao-relatorio-detalhado__grupo";
+    [grupo.grupo, grupo.entrada, grupo.exclusoes, grupo.saldo].forEach((valor) => {
+      const celula = document.createElement("td");
+      celula.textContent = typeof valor === "number" ? valor.toLocaleString("pt-BR") : valor;
+      linhaGrupo.append(celula);
+    });
+    linhas.push(linhaGrupo);
+    (grupo.filtros ?? []).forEach((filtro) => {
+      const linhaFiltro = document.createElement("tr");
+      [filtro.filtro, filtro.entrada, filtro.exclusoes, filtro.saldo].forEach((valor, indice) => {
+        const celula = document.createElement("td");
+        celula.textContent = typeof valor === "number" ? valor.toLocaleString("pt-BR") : valor;
+        if (indice === 0) celula.className = "selecao-relatorio-detalhado__filtro";
+        linhaFiltro.append(celula);
+      });
+      linhas.push(linhaFiltro);
+    });
+  });
+  e.corpo_relatorio_detalhado_screener.replaceChildren(...linhas);
+  e.dialogo_relatorio_detalhado_screener.showModal();
+}
+
 async function iniciarScreenerJogos() {
   const configuracao = configuracaoFormacaoJogos();
   e.botao_iniciar_screener_jogos.disabled = true;
   e.estado_configuracao_jogos.textContent = "Screener em processamento. Aguarde a conclusão.";
   mensagem("Aplicando o Screener às combinações selecionadas.");
+  e.dialogo_previa_jogos.close("screener-iniciado");
+  const inicio = performance.now();
+  e.progresso_screener_jogos_total.textContent = `Analisando até ${Number(previaJogos.quantidade_combinacoes).toLocaleString("pt-BR")} combinações`;
+  e.progresso_screener_jogos_duracao.textContent = "0,0 s";
+  e.dialogo_progresso_screener_jogos.showModal();
+  relogioProgressoScreener = window.setInterval(() => {
+    const segundos = (performance.now() - inicio) / 1000;
+    e.progresso_screener_jogos_duracao.textContent = `${segundos.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} s`;
+  }, 100);
   try {
     const resultado = await respostaJson(await fetch(
       `/api/selecao-dezenas/alvos/${alvoJogos}/screener`,
@@ -594,11 +681,9 @@ async function iniciarScreenerJogos() {
         body: JSON.stringify({
           quantidade_maxima_jogos: configuracao.quantidade,
           valor_unitario_centavos: Number(configuracao.valorUnitarioCentavos),
-          limite_raridade: LIMITE_RARIDADE_SCREENER,
         }),
       },
     ));
-    e.dialogo_previa_jogos.close("screener-iniciado");
     renderizarResultadoScreener(resultado);
     e.estado_configuracao_jogos.textContent = `Screener concluído: ${Number(resultado.total_aprovado).toLocaleString("pt-BR")} combinações aprovadas.`;
     mensagem("Screener concluído. O detalhamento será apresentado nesta página.", "sucesso");
@@ -606,6 +691,9 @@ async function iniciarScreenerJogos() {
     e.estado_configuracao_jogos.textContent = `Screener não iniciado: ${erro.message}`;
     throw erro;
   } finally {
+    window.clearInterval(relogioProgressoScreener);
+    relogioProgressoScreener = null;
+    if (e.dialogo_progresso_screener_jogos.open) e.dialogo_progresso_screener_jogos.close();
     e.botao_iniciar_screener_jogos.disabled = false;
   }
 }
@@ -613,6 +701,9 @@ async function iniciarScreenerJogos() {
 async function proteger(acao) { try { await acao(); } catch (erro) { mensagem(erro.message, "erro"); } }
 
 e.selecao_modo_quantidade.addEventListener("change", () => { e.selecao_quantidade.disabled = e.selecao_modo_quantidade.value !== "FIXA"; if (e.selecao_quantidade.disabled) e.selecao_quantidade.value = ""; });
+e.botao_relatorio_detalhado_screener.addEventListener("click", abrirRelatorioDetalhadoScreener);
+e.botao_registrar_selecao.addEventListener("click", () => proteger(registrarSelecaoAprovada));
+e.botao_exportar_selecao.addEventListener("click", () => proteger(exportarSelecaoAprovada));
 e.configuracao_gravada_selecao.addEventListener("change", () => proteger(async () => {
   const item = configuracoes.find((config) => String(config.id_configuracao_selecao) === e.configuracao_gravada_selecao.value);
   if (item) {
@@ -660,6 +751,7 @@ e.jogos_quantidade_solicitada.addEventListener("input", atualizarValorPrevisto);
 e.jogos_valor_unitario.addEventListener("input", atualizarValorPrevisto);
 e.botao_conferir_jogos.addEventListener("click", () => proteger(conferirFormacaoJogos));
 e.botao_iniciar_screener_jogos.addEventListener("click", () => proteger(iniciarScreenerJogos));
+e.dialogo_progresso_screener_jogos.addEventListener("cancel", (evento) => evento.preventDefault());
 
 modalBacktest = criarModalAndamento({
   titulo: "Cálculo do Backtest",

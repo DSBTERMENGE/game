@@ -11,20 +11,20 @@ test("lista Grupos e filtra Padrões pelo relacionamento", async () => {
   const chamadas = [];
   const fetchImpl = async (url) => {
     chamadas.push(url);
-    if (url === "/api/grupos-padroes") return resposta({ grupos: [{ grupo_cod: "PG_001", grupo_nome: "Sequenciais" }] });
-    return resposta({ padroes: [{ padrao_cod: "PD_001", padrao_nome: "Duas sequenciais", padrao_descr: "Texto", grupo_cod: "PG_001" }] });
+    if (url === "/api/grupos-padroes") return resposta({ grupos: [{ id_grupo: 1, grupo_nome: "Sequenciais" }] });
+    return resposta({ padroes: [{ id_padrao: 1, padrao_nome: "Duas sequenciais", padrao_descr: "Texto", id_grupo: 1 }] });
   };
-  assert.equal((await listarGruposParaFiltro(fetchImpl))[0].grupo_cod, "PG_001");
-  const resultado = await criarApiPadroes(fetchImpl).listar({ grupo_cod: "PG_001", busca: "duas" });
+  assert.equal((await listarGruposParaFiltro(fetchImpl))[0].id_grupo, 1);
+  const resultado = await criarApiPadroes(fetchImpl).listar({ id_grupo: 1, busca: "duas" });
   assert.equal(resultado.registros[0].titulo, "Duas sequenciais");
-  assert.ok(chamadas.includes("/api/padroes?grupo_cod=PG_001"));
+  assert.ok(chamadas.includes("/api/padroes?id_grupo=1"));
 });
 
 test("ordena alfabeticamente os grupos oferecidos em Padrões", async () => {
   const fetchImpl = async () => resposta({ grupos: [
-    { grupo_cod: "PG_003", grupo_nome: "Linhas" },
-    { grupo_cod: "PG_001", grupo_nome: "Áreas" },
-    { grupo_cod: "PG_002", grupo_nome: "Colunas" },
+    { id_grupo: 3, grupo_nome: "Linhas" },
+    { id_grupo: 1, grupo_nome: "Áreas" },
+    { id_grupo: 2, grupo_nome: "Colunas" },
   ] });
 
   const grupos = await listarGruposParaFiltro(fetchImpl);
@@ -41,21 +41,21 @@ test("criação e alteração preservam o Grupo escolhido", async () => {
     chamadas.push([url, opcoes]);
     if (!opcoes.method) return resposta({ padroes: [] });
     return resposta({ padrao: {
-      id_padrao: 10, padrao_cod: "PD_010", padrao_nome: "Nome",
-      padrao_descr: "Descrição", grupo_cod: "PG_002",
+      id_padrao: 10, padrao_nome: "Nome",
+      padrao_descr: "Descrição", id_grupo: 2,
       funcao_detectora: url.includes("funcao-detectora")
         ? "msen.padroes.sequenciais.detectar_duas_dezenas_sequenciais" : null,
     } });
   };
   const api = criarApiPadroes(fetchImpl);
-  await api.listar({ grupo_cod: "PG_002", busca: "" });
+  await api.listar({ id_grupo: 2, busca: "" });
   await api.criar({ titulo: "Nome", descricao: "Descrição" });
-  const atualizado = await api.atualizar("PD_010", {
+  const atualizado = await api.atualizar(10, {
     titulo: "Nome", descricao: "Descrição",
     funcaoDetectora: "msen.padroes.sequenciais.detectar_duas_dezenas_sequenciais",
   });
-  assert.equal(JSON.parse(chamadas[1][1].body).grupo_cod, "PG_002");
-  assert.equal(chamadas[2][0], "/api/padroes/PD_010");
+  assert.equal(JSON.parse(chamadas[1][1].body).id_grupo, 2);
+  assert.equal(chamadas[2][0], "/api/padroes/10");
   assert.equal(chamadas[3][0], "/api/padroes/id/10/funcao-detectora");
   assert.equal(
     JSON.parse(chamadas[3][1].body).funcao_detectora,

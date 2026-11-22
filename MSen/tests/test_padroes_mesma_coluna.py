@@ -6,9 +6,9 @@ import unittest
 
 from msen.modelos import ResultadoEntrada
 from msen.padroes import (
-    CODIGO_DUAS_NA_MESMA_COLUNA,
-    CODIGO_MAIS_DE_TRES_NA_MESMA_COLUNA,
-    CODIGO_TRES_NA_MESMA_COLUNA,
+    CHAVE_DUAS_NA_MESMA_COLUNA,
+    CHAVE_MAIS_DE_TRES_NA_MESMA_COLUNA,
+    CHAVE_TRES_NA_MESMA_COLUNA,
     calcular_estatisticas_mesma_coluna,
     criar_registro_detectores_aprovados,
     criar_registro_detectores_mesma_coluna,
@@ -107,8 +107,20 @@ class DetectoresMesmaColunaTestCase(unittest.TestCase):
 class EstatisticasMesmaColunaTestCase(unittest.TestCase):
     def test_catalogo_unificado_contem_os_detectores_aprovados(self):
         self.assertEqual(
-            tuple(f"PD_{numero:03d}" for numero in range(1, 12)),
-            criar_registro_detectores_aprovados().codigos_registrados(),
+            (
+                "duas_dezenas_sequenciais",
+                "tres_dezenas_sequenciais",
+                "mais_de_tres_dezenas_sequenciais",
+                "duas_dezenas_na_mesma_coluna",
+                "tres_dezenas_na_mesma_coluna",
+                "mais_de_tres_dezenas_na_mesma_coluna",
+                "duas_dezenas_na_mesma_linha",
+                "tres_dezenas_na_mesma_linha",
+                "mais_de_tres_dezenas_na_mesma_linha",
+                "dezenas_em_uma_linha_e_uma_coluna",
+                "dezenas_em_duas_linhas",
+            ),
+            criar_registro_detectores_aprovados().chaves_registradas(),
         )
 
     def test_registro_associa_os_tres_codigos_aprovados(self):
@@ -116,11 +128,11 @@ class EstatisticasMesmaColunaTestCase(unittest.TestCase):
 
         self.assertEqual(
             (
-                CODIGO_DUAS_NA_MESMA_COLUNA,
-                CODIGO_TRES_NA_MESMA_COLUNA,
-                CODIGO_MAIS_DE_TRES_NA_MESMA_COLUNA,
+                CHAVE_DUAS_NA_MESMA_COLUNA,
+                CHAVE_TRES_NA_MESMA_COLUNA,
+                CHAVE_MAIS_DE_TRES_NA_MESMA_COLUNA,
             ),
-            registro.codigos_registrados(),
+            registro.chaves_registradas(),
         )
 
     def test_calcula_ocorrencias_intervalos_media_e_desvio(self):

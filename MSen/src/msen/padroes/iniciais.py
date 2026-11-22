@@ -13,16 +13,16 @@ from .sequenciais import (
 )
 
 
-CODIGO_DUAS_SEQUENCIAIS = "PD_001"
-CODIGO_TRES_SEQUENCIAIS = "PD_002"
-CODIGO_MAIS_DE_TRES_SEQUENCIAIS = "PD_003"
+CHAVE_DUAS_SEQUENCIAIS = "duas_dezenas_sequenciais"
+CHAVE_TRES_SEQUENCIAIS = "tres_dezenas_sequenciais"
+CHAVE_MAIS_DE_TRES_SEQUENCIAIS = "mais_de_tres_dezenas_sequenciais"
 
 
 def criar_registro_detectores_iniciais() -> RegistroDetectores:
     """Cria um registro novo com os três detectores sequenciais aprovados.
 
     Retorno:
-        Registro independente contendo `PD_001`, `PD_002` e `PD_003`.
+        Registro independente contendo as três chaves semânticas sequenciais.
 
     Regra:
         Uma nova instância é criada a cada chamada para evitar estado global
@@ -30,10 +30,10 @@ def criar_registro_detectores_iniciais() -> RegistroDetectores:
     """
 
     registro = RegistroDetectores()
-    registro.registrar(CODIGO_DUAS_SEQUENCIAIS, detectar_duas_dezenas_sequenciais)
-    registro.registrar(CODIGO_TRES_SEQUENCIAIS, detectar_tres_dezenas_sequenciais)
+    registro.registrar(CHAVE_DUAS_SEQUENCIAIS, detectar_duas_dezenas_sequenciais)
+    registro.registrar(CHAVE_TRES_SEQUENCIAIS, detectar_tres_dezenas_sequenciais)
     registro.registrar(
-        CODIGO_MAIS_DE_TRES_SEQUENCIAIS,
+        CHAVE_MAIS_DE_TRES_SEQUENCIAIS,
         detectar_mais_de_tres_dezenas_sequenciais,
     )
     return registro
@@ -48,7 +48,7 @@ def calcular_estatisticas_sequenciais(
         resultados: Série histórica de resultados validados.
 
     Retorno:
-        Três resumos ordenados por `PD_001`, `PD_002` e `PD_003`.
+        Três resumos na ordem conceitual dos detectores sequenciais.
 
     Regra:
         A série é materializada uma vez para poder ser analisada pelos três
@@ -58,6 +58,6 @@ def calcular_estatisticas_sequenciais(
     serie = tuple(resultados)
     registro = criar_registro_detectores_iniciais()
     return tuple(
-        calcular_estatistica_padrao(codigo, registro.obter(codigo), serie)
-        for codigo in registro.codigos_registrados()
+        calcular_estatistica_padrao(chave, registro.obter(chave), serie)
+        for chave in registro.chaves_registradas()
     )

@@ -28,6 +28,16 @@
   transition: width 160ms ease-out;
 }
 
+.modal-andamento__barra--indeterminada .modal-andamento__progresso {
+  width: 38%;
+  animation: progresso-indeterminado 1.15s ease-in-out infinite;
+}
+
+@keyframes progresso-indeterminado {
+  from { transform: translateX(-110%); }
+  to { transform: translateX(285%); }
+}
+
 .modal-andamento__metricas {
   display: flex;
   justify-content: space-between;
@@ -67,4 +77,5 @@
 
 @media (prefers-reduced-motion: reduce) {
   .modal-andamento__progresso { transition: none; }
+  .modal-andamento__barra--indeterminada .modal-andamento__progresso { animation-duration: 2.5s; }
 }

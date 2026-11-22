@@ -69,13 +69,25 @@ def recalcular_padroes_iniciais(
             *calcular_estatisticas_mesma_linha(serie),
             calcular_estatistica_duas_linhas(serie),
         )
-        estatisticas = {item.padrao_cod: item for item in calculadas}
+        funcoes = (
+            "msen.padroes.sequenciais.detectar_duas_dezenas_sequenciais",
+            "msen.padroes.sequenciais.detectar_tres_dezenas_sequenciais",
+            "msen.padroes.sequenciais.detectar_mais_de_tres_dezenas_sequenciais",
+            "msen.padroes.mesma_coluna.detectar_duas_dezenas_na_mesma_coluna",
+            "msen.padroes.mesma_coluna.detectar_tres_dezenas_na_mesma_coluna",
+            "msen.padroes.mesma_coluna.detectar_mais_de_tres_dezenas_na_mesma_coluna",
+            "msen.padroes.mesma_linha.detectar_duas_dezenas_na_mesma_linha",
+            "msen.padroes.mesma_linha.detectar_tres_dezenas_na_mesma_linha",
+            "msen.padroes.mesma_linha.detectar_mais_de_tres_dezenas_na_mesma_linha",
+            "msen.padroes.duas_linhas.detectar_dezenas_em_duas_linhas",
+        )
+        estatisticas = dict(zip(funcoes, calculadas, strict=True))
         cadastrados = repositorio_padroes.listar()
         for padrao in cadastrados:
-            estatistica = estatisticas.get(padrao.padrao_cod)
+            estatistica = estatisticas.get(padrao.funcao_detectora)
             if estatistica is not None:
-                repositorio_padroes.atualizar_estatistica(
-                    estatistica, len(resultados)
+                repositorio_padroes.atualizar_estatistica_por_id(
+                    padrao.id_padrao, estatistica, len(resultados)
                 )
         atualizados = repositorio_padroes.listar()
 

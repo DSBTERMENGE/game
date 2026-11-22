@@ -13,9 +13,9 @@ function filtro(codigo, entrada, exclusoes) {
   };
 }
 
-function padrao(codigo, avaliacoes = 0, exclusoes = 0, saldo = null) {
+function padrao(id, avaliacoes = 0, exclusoes = 0, saldo = null) {
   return {
-    padrao_cod: codigo, padrao_nome: codigo, avaliacoes, exclusoes, saldo,
+    id_padrao: id, padrao_nome: `Padrão ${id}`, avaliacoes, exclusoes, saldo,
   };
 }
 
@@ -25,17 +25,17 @@ const quadro = {
   familias: [
     { codigo: "ESTATISTICA", nome: "Estatística", ordem: 1, entrada: 100, exclusoes: 10, saldo: 90, percentual_total_inicial: "10", percentual_saldo_recebido: "10", filtros: [filtro("EST", 100, 10)] },
     { codigo: "GEOMETRIA", nome: "Geometria", ordem: 2, entrada: 90, exclusoes: 10, saldo: 80, percentual_total_inicial: "10", percentual_saldo_recebido: "11.111111", filtros: [filtro("GEO", 90, 10)] },
-    { codigo: "PADROES", nome: "Padrões", ordem: 3, entrada: 80, exclusoes: 10, saldo: 70, percentual_total_inicial: "10", percentual_saldo_recebido: "12.5", filtros: [filtro("PAD_PD_003", 80, 10), filtro("PAD_PD_005", 70, 0), filtro("PAD_PD_009", 70, 0)] },
+    { codigo: "PADROES", nome: "Padrões", ordem: 3, entrada: 80, exclusoes: 10, saldo: 70, percentual_total_inicial: "10", percentual_saldo_recebido: "12.5", filtros: [filtro("PADRAO_ID_3", 80, 10), filtro("PADRAO_ID_5", 70, 0), filtro("PADRAO_ID_9", 70, 0)] },
   ],
   fechamento: { equacao: "total_analisado = total_excluido + total_aprovado", lado_esquerdo: 100, lado_direito: 100, valido: true },
   detalhes_padroes: {
     grupos: [
-      { grupo_cod: "PG_001", grupo_nome: "Grupo 1", entrada: 80, exclusoes: 10, saldo: 70, reconciliado: true,
-        padroes: [padrao("PD_003", 80, 10, 70)] },
-      { grupo_cod: "PG_002", grupo_nome: "Grupo 2", entrada: 70, exclusoes: 0, saldo: 70, reconciliado: true,
-        padroes: [padrao("PD_005", 70, 0, 70)] },
-      { grupo_cod: "PG_003", grupo_nome: "Grupo 3", entrada: 70, exclusoes: 0, saldo: 70, reconciliado: true,
-        padroes: [padrao("PD_009", 70, 0, 70)] },
+      { id_grupo: 1, grupo_nome: "Grupo 1", entrada: 80, exclusoes: 10, saldo: 70, reconciliado: true,
+        padroes: [padrao(3, 80, 10, 70)] },
+      { id_grupo: 2, grupo_nome: "Grupo 2", entrada: 70, exclusoes: 0, saldo: 70, reconciliado: true,
+        padroes: [padrao(5, 70, 0, 70)] },
+      { id_grupo: 3, grupo_nome: "Grupo 3", entrada: 70, exclusoes: 0, saldo: 70, reconciliado: true,
+        padroes: [padrao(9, 70, 0, 70)] },
     ],
   },
 };
@@ -49,10 +49,10 @@ test("contrato aceita somente quadro reconciliado nas três famílias", () => {
   assert.equal(validarQuadroExtensivel(detalheInvalido), false);
 });
 
-test("contrato separa padrões individuais do filtro diagonal categórico", () => {
+test("contrato rejeita filtro técnico sem padrão identificado", () => {
   const comDiagonal = structuredClone(quadro);
   const familia = comDiagonal.familias[2];
-  familia.filtros.push(filtro("PAD_PG_004", 70, 7));
+  familia.filtros.push(filtro("PADRAO_ID_99", 70, 7));
   familia.exclusoes = 17;
   familia.saldo = 63;
   comDiagonal.resumo.total_excluido = 37;
@@ -60,8 +60,6 @@ test("contrato separa padrões individuais do filtro diagonal categórico", () =
   comDiagonal.resumo.percentual_excluido = "37.000000";
   comDiagonal.resumo.percentual_aprovado = "63.000000";
 
-  assert.equal(validarQuadroExtensivel(comDiagonal), true);
-  comDiagonal.detalhes_padroes.grupos[2].saldo = 63;
   assert.equal(validarQuadroExtensivel(comDiagonal), false);
 });
 

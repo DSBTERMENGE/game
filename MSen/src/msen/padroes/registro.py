@@ -1,15 +1,15 @@
-"""Registro que associa códigos estáveis às funções detectoras de padrões."""
+"""Registro que associa chaves semânticas às funções detectoras de padrões."""
 
 import re
 
 from .contratos import DetectorPadrao
 
 
-PADRAO_CODIGO = re.compile(r"PD_[0-9]{3,}")
+FORMATO_CHAVE = re.compile(r"[a-z][a-z0-9_]*")
 
 
 class CodigoPadraoInvalido(ValueError):
-    """Indica que um código não segue o formato estável `PD_001`."""
+    """Indica que a chave semântica do detector é inválida."""
 
 
 class DetectorJaRegistrado(ValueError):
@@ -21,18 +21,18 @@ class DetectorNaoRegistrado(LookupError):
 
 
 class RegistroDetectores:
-    """Mantém a associação explícita entre `padrao_cod` e detector Python."""
+    """Mantém a associação explícita entre chave semântica e detector Python."""
 
     def __init__(self) -> None:
         """Cria um registro vazio, sem antecipar detectores ainda não aprovados."""
 
         self._detectores: dict[str, DetectorPadrao] = {}
 
-    def registrar(self, codigo: str, detector: DetectorPadrao) -> None:
-        """Associa um código válido a um detector sem permitir substituição.
+    def registrar(self, chave: str, detector: DetectorPadrao) -> None:
+        """Associa uma chave válida a um detector sem permitir substituição.
 
         Parâmetros:
-            codigo: Código estável no formato `PD_001`.
+            chave: Chave semântica estável do detector.
             detector: Função que recebe as dezenas e devolve um booleano.
 
         Retorno:
@@ -43,20 +43,20 @@ class RegistroDetectores:
             são rejeitados para impedir vínculos ambíguos.
         """
 
-        self._validar_codigo(codigo)
+        self._validar_chave(chave)
         if not callable(detector):
             raise TypeError("O detector de padrão deve ser uma função chamável.")
-        if codigo in self._detectores:
+        if chave in self._detectores:
             raise DetectorJaRegistrado(
-                f"O código {codigo} já possui um detector registrado."
+                f"A chave {chave} já possui um detector registrado."
             )
-        self._detectores[codigo] = detector
+        self._detectores[chave] = detector
 
-    def obter(self, codigo: str) -> DetectorPadrao:
+    def obter(self, chave: str) -> DetectorPadrao:
         """Devolve o detector associado ao código informado.
 
         Parâmetros:
-            codigo: Código estável no formato `PD_001`.
+            chave: Chave semântica estável do detector.
 
         Retorno:
             A função detectora anteriormente registrada.
@@ -66,19 +66,19 @@ class RegistroDetectores:
             de ser tratado como padrão que nunca ocorre.
         """
 
-        self._validar_codigo(codigo)
+        self._validar_chave(chave)
         try:
-            return self._detectores[codigo]
+            return self._detectores[chave]
         except KeyError:
             raise DetectorNaoRegistrado(
-                f"O código {codigo} ainda não possui detector Python."
+                f"A chave {chave} ainda não possui detector Python."
             ) from None
 
-    def contem(self, codigo: str) -> bool:
+    def contem(self, chave: str) -> bool:
         """Informa se um código válido já possui detector registrado.
 
         Parâmetros:
-            codigo: Código estável no formato `PD_001`.
+            chave: Chave semântica estável do detector.
 
         Retorno:
             `True` quando há detector e `False` quando ele está pendente.
@@ -87,21 +87,21 @@ class RegistroDetectores:
             O formato do código é validado antes da consulta.
         """
 
-        self._validar_codigo(codigo)
-        return codigo in self._detectores
+        self._validar_chave(chave)
+        return chave in self._detectores
 
-    def codigos_registrados(self) -> tuple[str, ...]:
-        """Lista em ordem os códigos que já possuem detector.
+    def chaves_registradas(self) -> tuple[str, ...]:
+        """Lista em ordem as chaves que já possuem detector.
 
         Retorno:
             Tupla ordenada de códigos. Um registro vazio devolve tupla vazia.
         """
 
-        return tuple(sorted(self._detectores))
+        return tuple(self._detectores)
 
     @staticmethod
-    def _validar_codigo(codigo: str) -> None:
-        if not isinstance(codigo, str) or PADRAO_CODIGO.fullmatch(codigo) is None:
+    def _validar_chave(chave: str) -> None:
+        if not isinstance(chave, str) or FORMATO_CHAVE.fullmatch(chave) is None:
             raise CodigoPadraoInvalido(
-                "O código do padrão deve seguir o formato PD_001."
+                "A chave do padrão deve usar letras minúsculas, números e sublinhado."
             )

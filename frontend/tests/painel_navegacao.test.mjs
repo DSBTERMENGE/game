@@ -270,7 +270,7 @@ test("cadastro de grupos usa o CRUD navegável e adaptador separado", async () =
   assert.match(javascript, /criarApiGrupos/);
   assert.match(javascript, /usarExclusao:\s*true/);
   assert.match(javascript, /layout:\s*"selecao"/);
-  assert.match(javascript, /registro\.grupo_cod/);
+  assert.match(javascript, /registro\.id_grupo/);
   assert.match(css, /#cadastro-grupos/);
 });
 
@@ -282,7 +282,7 @@ test("cadastro de padrões usa grupo obrigatório e grade compacta", async () =>
   assert.match(html, /css\/crud-navegavel\.css/);
   assert.match(javascript, /criarCrudNavegavel/);
   assert.match(javascript, /listarGruposParaFiltro/);
-  assert.match(javascript, /nome:\s*"grupo_cod"/);
+  assert.match(javascript, /nome:\s*"id_grupo"/);
   assert.match(javascript, /obrigatorio:\s*true/);
   assert.match(javascript, /layout:\s*"selecao"/);
   assert.doesNotMatch(html, /Ocorrências|Intervalo médio|Desvio-padrão/);

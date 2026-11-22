@@ -21,11 +21,10 @@ criarCrudNavegavel({
   campos,
   colunas: [
     { campo: "titulo", rotulo: "Nome do grupo" },
-    { campo: "grupo_cod", rotulo: "Código" },
   ],
   api: criarApiGrupos(),
   usarOrdenacao: false,
   usarExclusao: true,
   layout: "selecao",
-  obterIdentificador: (registro) => registro.grupo_cod,
+  obterIdentificador: (registro) => registro.id_grupo,
 });

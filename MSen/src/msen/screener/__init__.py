@@ -1,14 +1,9 @@
 """Configuração e, futuramente, execução do funil de combinações."""
 
 from .configuracao import (
-    ConfiguracaoCriterio,
     ConfiguracaoScreener,
     ErroConfiguracaoScreener,
-    RegraConfigurada,
-    RegraEstatisticaConfigurada,
-    RegraGeometricaConfigurada,
     carregar_configuracao_screener,
-    validar_limite_raridade,
 )
 from .gerador import (
     CONFIRMACAO_INTEGRAL,
@@ -25,55 +20,8 @@ from .funil import (
     RelatorioFunil,
     executar_funil,
 )
-from .adaptadores import (
-    AdaptadorMedidasEstatisticas,
-    AdaptadorMedidasGeometricas,
-    AdaptadorPadroesHistoricos,
-    ErroAdaptadorCriterio,
-    ResultadoAvaliador,
-)
-from .quadro import (
-    LinhaQuadroAvaliacao,
-    QuadroAvaliacao,
-    executar_ensaio,
-    serializar_quadro_avaliacao,
-)
-from .ensaio import ErroEnsaioIntegrado, executar_ensaio_amostral
 from .capacidade import EstimativaCapacidade, estimar_capacidade
-from .politicas import (
-    ErroPoliticaSombra,
-    EvidenciaHistoricaPadrao,
-    PoliticaPadraoAtiva,
-    PoliticaPadraoSombra,
-)
 from .sombra import ResultadoSimulacaoSombra, simular_modo_sombra
-from .ativacao import (
-    ORDEM_ATIVA_PADRAO,
-    criar_adaptadores_ativos,
-    executar_padroes_ativos,
-    executar_pd003_ativo,
-)
-from .comparacao_ordens import (
-    ORDENS_EXPERIMENTAIS,
-    ResultadoOrdemFiltros,
-    comparar_ordens_filtros,
-)
-from .politicas_geometricas import (
-    PoliticaExtensaoAtiva,
-    PoliticaExtensaoSombra,
-    extensao_fora_faixa,
-)
-from .politicas_estatisticas import (
-    PoliticaDesvioPadraoSombra,
-    PoliticaDesvioPadraoAtiva,
-    PoliticaMediaAtiva,
-    PoliticaMediaSombra,
-    PoliticaMedianaSombra,
-    PoliticaMedianaAtiva,
-    desvio_fora_faixa,
-    media_fora_faixa,
-    mediana_fora_faixa,
-)
 from .contrato_extensivel import (
     AvaliadorFiltro,
     DecisaoFiltro,
@@ -92,10 +40,7 @@ from .fotografia import (
     FamiliaFotografada,
     FiltroFotografado,
     FotografiaConfiguracao,
-    FrequenciaPadraoFotografada,
-    GrupoPadroesFotografado,
     criar_fotografia_configuracao,
-    criar_grupo_padroes_fotografado,
     envelopar_fotografia,
     verificar_envelope_fotografia,
 )
@@ -111,20 +56,6 @@ from .familia_geometrica import (
     calcular_medidas_geometricas,
     criar_familia_geometrica,
 )
-from .familia_padroes import (
-    ClassificacaoGrupoFunil,
-    ClassificadorGrupo,
-    ErroFamiliaPadroes,
-    classificar_sequenciais_para_funil,
-    criar_familia_detectores_raros,
-    criar_familia_padroes,
-)
-from .filtro_diagonal import (
-    CODIGO_FILTRO_DIAGONAL,
-    ComparacaoCategoriaDiagonal,
-    acrescentar_filtro_diagonal,
-    avaliar_filtro_diagonal,
-)
 from .quadro_extensivel import (
     ErroQuadroConsolidado,
     LinhaFamiliaConsolidada,
@@ -133,8 +64,6 @@ from .quadro_extensivel import (
     criar_quadro_consolidado,
     serializar_quadro_consolidado,
 )
-from .pacote import ErroPacoteScreener, GRUPOS_FILTROS, validar_entradas_screener
-from .orquestrador import orquestrar_aplicacao_screener
 from .entrada_combinacoes import (
     ORIGEM_APLICACAO_INTEGRAL,
     ORIGEM_SELECAO_DEZENAS,
@@ -151,18 +80,9 @@ __all__ = [
     "EntradaCombinacoesScreener",
     "ErroEntradaCombinacoes",
     "criar_entrada_combinacoes",
-    "ErroPacoteScreener",
-    "GRUPOS_FILTROS",
-    "validar_entradas_screener",
-    "orquestrar_aplicacao_screener",
-    "ConfiguracaoCriterio",
     "ConfiguracaoScreener",
     "ErroConfiguracaoScreener",
-    "RegraConfigurada",
-    "RegraEstatisticaConfigurada",
-    "RegraGeometricaConfigurada",
     "carregar_configuracao_screener",
-    "validar_limite_raridade",
     "ErroGeracaoAmostra",
     "ErroGeracaoIntegral",
     "CONFIRMACAO_INTEGRAL",
@@ -174,44 +94,10 @@ __all__ = [
     "ErroFunil",
     "RelatorioFunil",
     "executar_funil",
-    "AdaptadorMedidasEstatisticas",
-    "AdaptadorMedidasGeometricas",
-    "AdaptadorPadroesHistoricos",
-    "ErroAdaptadorCriterio",
-    "ResultadoAvaliador",
-    "LinhaQuadroAvaliacao",
-    "QuadroAvaliacao",
-    "executar_ensaio",
-    "serializar_quadro_avaliacao",
-    "ErroEnsaioIntegrado",
-    "executar_ensaio_amostral",
     "EstimativaCapacidade",
     "estimar_capacidade",
-    "ErroPoliticaSombra",
-    "EvidenciaHistoricaPadrao",
-    "PoliticaPadraoAtiva",
-    "PoliticaPadraoSombra",
     "ResultadoSimulacaoSombra",
     "simular_modo_sombra",
-    "executar_pd003_ativo",
-    "executar_padroes_ativos",
-    "criar_adaptadores_ativos",
-    "ORDEM_ATIVA_PADRAO",
-    "ORDENS_EXPERIMENTAIS",
-    "ResultadoOrdemFiltros",
-    "comparar_ordens_filtros",
-    "PoliticaMediaSombra",
-    "PoliticaMediaAtiva",
-    "PoliticaMedianaSombra",
-    "PoliticaMedianaAtiva",
-    "PoliticaDesvioPadraoSombra",
-    "PoliticaDesvioPadraoAtiva",
-    "desvio_fora_faixa",
-    "mediana_fora_faixa",
-    "media_fora_faixa",
-    "PoliticaExtensaoSombra",
-    "PoliticaExtensaoAtiva",
-    "extensao_fora_faixa",
     "AvaliadorFiltro",
     "DecisaoFiltro",
     "DefinicaoFamilia",
@@ -227,10 +113,7 @@ __all__ = [
     "FamiliaFotografada",
     "FiltroFotografado",
     "FotografiaConfiguracao",
-    "FrequenciaPadraoFotografada",
-    "GrupoPadroesFotografado",
     "criar_fotografia_configuracao",
-    "criar_grupo_padroes_fotografado",
     "envelopar_fotografia",
     "verificar_envelope_fotografia",
     "ErroFamiliaEstatistica",
@@ -241,16 +124,6 @@ __all__ = [
     "MedidasGeometricasCombinacao",
     "calcular_medidas_geometricas",
     "criar_familia_geometrica",
-    "ClassificacaoGrupoFunil",
-    "ClassificadorGrupo",
-    "ErroFamiliaPadroes",
-    "classificar_sequenciais_para_funil",
-    "criar_familia_detectores_raros",
-    "criar_familia_padroes",
-    "CODIGO_FILTRO_DIAGONAL",
-    "ComparacaoCategoriaDiagonal",
-    "acrescentar_filtro_diagonal",
-    "avaliar_filtro_diagonal",
     "ErroQuadroConsolidado",
     "LinhaFamiliaConsolidada",
     "LinhaFiltroConsolidada",

@@ -30,35 +30,53 @@ class ResultadoSincronizacaoCriterios:
         ))
 
 
-def _resolver_id_padrao(
+def _resolver_vinculo(
     definicao: DefinicaoCriterio,
-    id_grupo: int | None,
+    id_grupo_atual: int | None,
     id_padrao_atual: int | None,
     padroes: dict[int, tuple[int, str]],
-) -> int | None:
-    """Resolve o vínculo pelo ID atual ou pela função dentro do grupo."""
+    grupos_categoricos: dict[int, str],
+) -> tuple[int | None, int | None]:
+    """Resolve grupo e padrão por função, sem códigos técnicos."""
 
     if definicao.categoria != "PADRAO":
-        return None
-    if id_grupo is None:
-        raise ValueError(f"O critério {definicao.codigo} não possui grupo.")
+        return None, None
     if definicao.tipo_resultado == "CATEGORICO":
         if id_padrao_atual is not None:
             raise ValueError(
                 f"O critério categórico {definicao.codigo} não pode possuir padrão individual."
             )
-        return None
-    if id_padrao_atual is not None:
-        if padroes.get(id_padrao_atual) != (id_grupo, definicao.funcao_python):
+        candidatos = tuple(
+            id_grupo
+            for id_grupo, funcao in grupos_categoricos.items()
+            if funcao == definicao.funcao_vinculo_python
+        )
+        if len(candidatos) != 1:
+            raise ValueError(
+                f"O critério {definicao.codigo} não possui um grupo inequívoco."
+            )
+        if id_grupo_atual is not None and id_grupo_atual != candidatos[0]:
             raise ValueError(
                 f"O vínculo direto do critério {definicao.codigo} está divergente."
             )
-        return id_padrao_atual
+        return candidatos[0], None
+    if id_padrao_atual is not None:
+        vinculo = padroes.get(id_padrao_atual)
+        if vinculo is None or vinculo[1] != definicao.funcao_python:
+            raise ValueError(
+                f"O vínculo direto do critério {definicao.codigo} está divergente."
+            )
+        if id_grupo_atual is not None and id_grupo_atual != vinculo[0]:
+            raise ValueError(
+                f"O grupo direto do critério {definicao.codigo} está divergente."
+            )
+        return vinculo[0], id_padrao_atual
 
     candidatos = tuple(
-        id_padrao
+        (id_grupo, id_padrao)
         for id_padrao, vinculo in padroes.items()
-        if vinculo == (id_grupo, definicao.funcao_python)
+        for id_grupo, funcao in (vinculo,)
+        if funcao == definicao.funcao_python
     )
     if len(candidatos) != 1:
         raise ValueError(
@@ -88,14 +106,11 @@ def sincronizar_criterios_validacao(
 
     with conexao.transaction():
         with conexao.cursor() as cursor:
-            cursor.execute("SELECT id_grupo, grupo_cod FROM padroes_grupo")
-            grupos = {codigo: identificador for identificador, codigo in cursor.fetchall()}
-            faltantes = sorted({
-                item.grupo_codigo for item in definicoes.values()
-                if item.grupo_codigo is not None and item.grupo_codigo not in grupos
-            })
-            if faltantes:
-                raise ValueError(f"Grupos do registro não cadastrados: {faltantes!r}")
+            cursor.execute(
+                "SELECT id_grupo, funcao_analisadora FROM padroes_grupo "
+                "WHERE funcao_analisadora IS NOT NULL"
+            )
+            grupos_categoricos = dict(cursor.fetchall())
 
             cursor.execute(
                 "SELECT id_padrao, id_grupo, funcao_detectora "
@@ -126,16 +141,13 @@ def sincronizar_criterios_validacao(
                 raise ExclusaoCriteriosNaoConfirmada(ausentes_registro)
 
             for codigo, definicao in definicoes.items():
-                id_grupo = (
-                    None if definicao.grupo_codigo is None
-                    else grupos[definicao.grupo_codigo]
-                )
                 atual = existentes.get(codigo)
-                id_padrao = _resolver_id_padrao(
+                id_grupo, id_padrao = _resolver_vinculo(
                     definicao,
-                    id_grupo,
+                    None if atual is None else atual["id_grupo"],
                     None if atual is None else atual["id_padrao"],
                     padroes,
+                    grupos_categoricos,
                 )
                 if atual is None:
                     cursor.execute(

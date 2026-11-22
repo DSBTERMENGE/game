@@ -693,17 +693,13 @@ export const secoesAjuda = [
       {
         id: "pagina-preparacao-screener",
         titulo: "Preparação do Screener",
-        aliases: ["Screener", "Executar 5000", "Teste do Screener", "Aplicação do Screener", "5.000", "limite de raridade", "amostra protegida"],
+        aliases: ["Screener", "Executar 5000", "Teste do Screener", "Aplicação do Screener", "5.000", "amostra protegida"],
         estado: "confirmado",
         resumo: "Permite testar o funil em 5.000 combinações ou aplicá-lo às 50.063.860 combinações possíveis.",
         blocos: [
           {
             titulo: "Finalidade",
             paragrafos: ["A página usa o mesmo conjunto de filtros estatísticos, geométricos e de padrões em dois modos. O Teste do Screener permite uma conferência rápida em 5.000 combinações; a Aplicação do Screener percorre todas as 50.063.860 combinações possíveis."],
-          },
-          {
-            titulo: "Limite de raridade",
-            paragrafos: ["Define a porcentagem máxima para selecionar padrões raros que eliminam combinações. O valor deve ficar entre 0% e 100% e é lembrado neste navegador."],
           },
           {
             titulo: "Teste do Screener",
@@ -732,7 +728,7 @@ export const secoesAjuda = [
           },
           {
             titulo: "Efeito nos dados",
-            paragrafos: ["O Teste e a Aplicação do Screener produzem quadros de análise. As combinações e as contagens parciais não são gravadas como resultados no banco de dados. O limite de raridade salvo no navegador é apenas uma preferência local."],
+            paragrafos: ["O Teste e a Aplicação do Screener produzem quadros de análise. As combinações e as contagens parciais não são gravadas como resultados no banco de dados."],
           },
         ],
         relacionados: ["conceito-screener", "conceito-validacao", "pagina-validacao-auditoria-nova", "referencia-quantidades"],

@@ -6,9 +6,9 @@ import unittest
 
 from msen.modelos import ResultadoEntrada
 from msen.padroes import (
-    CODIGO_DUAS_NA_MESMA_LINHA,
-    CODIGO_MAIS_DE_TRES_NA_MESMA_LINHA,
-    CODIGO_TRES_NA_MESMA_LINHA,
+    CHAVE_DUAS_NA_MESMA_LINHA,
+    CHAVE_MAIS_DE_TRES_NA_MESMA_LINHA,
+    CHAVE_TRES_NA_MESMA_LINHA,
     calcular_estatisticas_mesma_linha,
     criar_registro_detectores_mesma_linha,
     detectar_duas_dezenas_na_mesma_linha,
@@ -109,11 +109,11 @@ class EstatisticasMesmaLinhaTestCase(unittest.TestCase):
 
         self.assertEqual(
             (
-                CODIGO_DUAS_NA_MESMA_LINHA,
-                CODIGO_TRES_NA_MESMA_LINHA,
-                CODIGO_MAIS_DE_TRES_NA_MESMA_LINHA,
+                CHAVE_DUAS_NA_MESMA_LINHA,
+                CHAVE_TRES_NA_MESMA_LINHA,
+                CHAVE_MAIS_DE_TRES_NA_MESMA_LINHA,
             ),
-            registro.codigos_registrados(),
+            registro.chaves_registradas(),
         )
 
     def test_calcula_ocorrencias_intervalos_media_e_desvio(self):

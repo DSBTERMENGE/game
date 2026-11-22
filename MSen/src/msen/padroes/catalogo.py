@@ -25,8 +25,11 @@ def criar_registro_detectores_aprovados() -> RegistroDetectores:
         criar_registro_detectores_mesma_coluna(),
         criar_registro_detectores_mesma_linha(),
     ):
-        for codigo in origem.codigos_registrados():
-            registro.registrar(codigo, origem.obter(codigo))
-    registro.registrar("PD_010", detectar_dezenas_em_uma_linha_e_uma_coluna)
-    registro.registrar("PD_011", detectar_dezenas_em_duas_linhas)
+        for chave in origem.chaves_registradas():
+            registro.registrar(chave, origem.obter(chave))
+    registro.registrar(
+        "dezenas_em_uma_linha_e_uma_coluna",
+        detectar_dezenas_em_uma_linha_e_uma_coluna,
+    )
+    registro.registrar("dezenas_em_duas_linhas", detectar_dezenas_em_duas_linhas)
     return registro

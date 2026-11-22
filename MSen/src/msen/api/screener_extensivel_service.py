@@ -17,15 +17,12 @@ from msen.screener import (
     DefinicaoFiltro,
     CONFIRMACAO_INTEGRAL,
     TOTAL_COMBINACOES,
-    criar_adaptadores_ativos,
     criar_familia_estatistica,
     criar_familia_geometrica,
     criar_fotografia_configuracao,
     criar_quadro_consolidado,
     envelopar_fotografia,
-    executar_funil,
     executar_funil_extensivel,
-    gerar_amostra,
     serializar_quadro_consolidado,
 )
 from msen.screener.configuracao import carregar_configuracao_screener
@@ -61,9 +58,8 @@ class PlanoFiltrosScreener:
 @dataclass(frozen=True, slots=True)
 class PadraoAtivoScreener:
     id_padrao: int
-    padrao_cod: str
     padrao_nome: str
-    grupo_cod: str
+    id_grupo: int
     grupo_nome: str
     detector: Callable
 
@@ -73,8 +69,8 @@ def _carregar_padroes_ativos() -> tuple[PadraoAtivoScreener, ...]:
 
     with abrir_conexao(carregar_configuracao_banco()) as conexao, conexao.cursor() as cursor:
         cursor.execute(
-            "SELECT p.id_padrao, p.padrao_cod, p.padrao_nome, "
-            "g.grupo_cod, g.grupo_nome, p.funcao_detectora "
+            "SELECT p.id_padrao, p.padrao_nome, "
+            "g.id_grupo, g.grupo_nome, p.funcao_detectora "
             "FROM padroes_subgrupo p JOIN padroes_grupo g USING (id_grupo) "
             "WHERE p.funcao_detectora IS NOT NULL "
             "ORDER BY lower(g.grupo_nome), lower(p.padrao_nome), p.id_padrao",
@@ -82,10 +78,10 @@ def _carregar_padroes_ativos() -> tuple[PadraoAtivoScreener, ...]:
         linhas = cursor.fetchall()
     return tuple(
         PadraoAtivoScreener(
-            id_padrao=linha[0], padrao_cod=linha[1], padrao_nome=linha[2],
-            grupo_cod=linha[3], grupo_nome=linha[4],
+            id_padrao=linha[0], padrao_nome=linha[1],
+            id_grupo=linha[2], grupo_nome=linha[3],
             detector=criar_executor_filtro_validacao(
-                resolver_funcao_detectora(linha[5])
+                resolver_funcao_detectora(linha[4])
             ),
         )
         for linha in linhas
@@ -97,7 +93,7 @@ def _criar_familia_padroes_ativos(
 ) -> DefinicaoFamilia:
     filtros = []
     for posicao, padrao in enumerate(padroes, 1):
-        codigo_filtro = f"PAD_{padrao.padrao_cod}"
+        codigo_filtro = f"PADRAO_ID_{padrao.id_padrao}"
 
         def avaliar(combinacao, *, item=padrao, codigo=codigo_filtro):
             detectado = item.detector(combinacao)
@@ -112,7 +108,7 @@ def _criar_familia_padroes_ativos(
                 motivo="PADRAO_DETECTADO" if detectado else "PADRAO_NAO_DETECTADO",
                 evidencias={
                     "id_padrao": item.id_padrao,
-                    "id_grupo_logico": item.grupo_cod,
+                    "id_grupo": item.id_grupo,
                     "detectado": detectado,
                 },
             )
@@ -124,30 +120,25 @@ def _criar_familia_padroes_ativos(
 
 
 def _detalhar_padroes_ativos(*, padroes, familia_serializada):
-    filtros = {
-        item["codigo"].removeprefix("PAD_"): item
-        for item in familia_serializada["filtros"]
-        if item["codigo"] != "PAD_PG_004"
-    }
+    filtros = {item["codigo"]: item for item in familia_serializada["filtros"]}
     grupos = []
     saldo_grupo = familia_serializada["entrada"]
-    for grupo_cod in dict.fromkeys(item.grupo_cod for item in padroes):
-        itens = tuple(item for item in padroes if item.grupo_cod == grupo_cod)
+    for id_grupo in dict.fromkeys(item.id_grupo for item in padroes):
+        itens = tuple(item for item in padroes if item.id_grupo == id_grupo)
         entrada_grupo = saldo_grupo
         linhas = []
         for item in itens:
-            filtro = filtros[item.padrao_cod]
+            filtro = filtros[f"PADRAO_ID_{item.id_padrao}"]
             saldo_grupo = filtro["saldo"]
             linhas.append({
                 "id_padrao": item.id_padrao,
-                "padrao_cod": item.padrao_cod,
                 "padrao_nome": item.padrao_nome,
                 "avaliacoes": filtro["avaliacoes"],
                 "exclusoes": filtro["exclusoes"],
                 "saldo": filtro["saldo"],
             })
         grupos.append({
-            "grupo_cod": grupo_cod,
+            "id_grupo": id_grupo,
             "grupo_nome": itens[0].grupo_nome,
             "entrada": entrada_grupo,
             "exclusoes": entrada_grupo - saldo_grupo,
@@ -238,10 +229,9 @@ def montar_plano_filtros_screener() -> PlanoFiltrosScreener:
             )
         },
         **{
-            f"PAD_{item.padrao_cod}": {
+            f"PADRAO_ID_{item.id_padrao}": {
                 "id_padrao": item.id_padrao,
-                "grupo_cod": item.grupo_cod,
-                "padrao_cod": item.padrao_cod,
+                "id_grupo": item.id_grupo,
             }
             for item in padroes_ativos
         },
@@ -297,7 +287,6 @@ def gerar_quadro_screener_extensivel(
     fotografia = criar_fotografia_configuracao(
         familias=familias,
         parametros_filtros=parametros,
-        grupos_padroes=(),
         versoes_calculo={
             "estatistica": 1,
             "geometria": 1,
@@ -364,35 +353,6 @@ def gerar_quadro_screener_extensivel(
             else "Ensaio experimental de 5.000; processamento integral bloqueado."
         ),
     })
-    if not processamento_integral:
-        relatorio_anterior = executar_funil(
-            gerar_amostra(configuracao_execucao),
-            criar_adaptadores_ativos(configuracao),
-            informar_progresso=lambda concluido, _total: progresso(
-                "Comparando com o resultado anterior", 5_000 + concluido, 10_000
-            ),
-            cancelado=foi_cancelado,
-            total_combinacoes=5_000,
-        )
-        dados["comparacao"] = {
-            "mesma_amostra": True,
-            "semente": configuracao.semente,
-            "anterior": {
-                "total_aprovado": relatorio_anterior.total_aprovado,
-                "total_excluido": relatorio_anterior.total_recebido - relatorio_anterior.total_aprovado,
-            },
-            "novo": {
-                "total_aprovado": relatorio_novo.total_aprovado,
-                "total_excluido": relatorio_novo.total_excluido,
-            },
-            "diferenca_aprovadas": relatorio_novo.total_aprovado - relatorio_anterior.total_aprovado,
-            "motivos_divergencia": [
-                "ordem nova: estatística, geometria e grupos de padrões",
-                "faixas novas: média histórica ± 1 desvio-padrão para todas as medidas",
-                "geometria nova: cinco filtros, contra apenas extensão no funil anterior",
-                "padrões novos: todos os detectores cadastrados são aplicados",
-            ],
-        }
     return dados
 
 

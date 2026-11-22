@@ -6,9 +6,9 @@ import unittest
 
 from msen.modelos import ResultadoEntrada
 from msen.padroes import (
-    CODIGO_DUAS_SEQUENCIAIS,
-    CODIGO_MAIS_DE_TRES_SEQUENCIAIS,
-    CODIGO_TRES_SEQUENCIAIS,
+    CHAVE_DUAS_SEQUENCIAIS,
+    CHAVE_MAIS_DE_TRES_SEQUENCIAIS,
+    CHAVE_TRES_SEQUENCIAIS,
     ErroAnalisePadrao,
     calcular_estatistica_padrao,
     calcular_estatisticas_sequenciais,
@@ -81,11 +81,11 @@ class DetectoresSequenciaisTestCase(unittest.TestCase):
         registro = criar_registro_detectores_iniciais()
         self.assertEqual(
             (
-                CODIGO_DUAS_SEQUENCIAIS,
-                CODIGO_TRES_SEQUENCIAIS,
-                CODIGO_MAIS_DE_TRES_SEQUENCIAIS,
+                CHAVE_DUAS_SEQUENCIAIS,
+                CHAVE_TRES_SEQUENCIAIS,
+                CHAVE_MAIS_DE_TRES_SEQUENCIAIS,
             ),
-            registro.codigos_registrados(),
+            registro.chaves_registradas(),
         )
 
 
@@ -119,10 +119,10 @@ class EstatisticasSequenciaisTestCase(unittest.TestCase):
 
     def test_historico_vazio_e_uma_ocorrencia_nao_inventam_intervalo(self):
         vazio = calcular_estatistica_padrao(
-            "PD_001", detectar_duas_dezenas_sequenciais, []
+            "duas_dezenas_sequenciais", detectar_duas_dezenas_sequenciais, []
         )
         uma = calcular_estatistica_padrao(
-            "PD_001",
+            "duas_dezenas_sequenciais",
             detectar_duas_dezenas_sequenciais,
             [criar_resultado(35, (10, 25, 26, 38, 50, 58))],
         )
@@ -141,7 +141,7 @@ class EstatisticasSequenciaisTestCase(unittest.TestCase):
             criar_resultado(50, (10, 25, 26, 38, 50, 58)),
         )
         resumo = calcular_estatistica_padrao(
-            "PD_001", detectar_duas_dezenas_sequenciais, historico
+            "duas_dezenas_sequenciais", detectar_duas_dezenas_sequenciais, historico
         )
 
         self.assertEqual((10, 15, 15), resumo.intervalos)
@@ -156,7 +156,7 @@ class EstatisticasSequenciaisTestCase(unittest.TestCase):
         estado_antes = tuple(item.numero_ap for item in historico)
 
         resumo = calcular_estatistica_padrao(
-            "PD_001", detectar_duas_dezenas_sequenciais, historico
+            "duas_dezenas_sequenciais", detectar_duas_dezenas_sequenciais, historico
         )
 
         self.assertEqual((35, 50), resumo.ocorrencias)
@@ -183,17 +183,17 @@ class EstatisticasSequenciaisTestCase(unittest.TestCase):
             with self.subTest(codigo=codigo):
                 with self.assertRaises(ErroAnalisePadrao) as contexto:
                     calcular_estatistica_padrao(
-                        "PD_001", detectar_duas_dezenas_sequenciais, historico
+                        "duas_dezenas_sequenciais", detectar_duas_dezenas_sequenciais, historico
                     )
                 self.assertEqual(codigo, contexto.exception.codigo)
 
     def test_rejeita_historico_nao_validado_e_detector_nao_booleano(self):
         with self.assertRaisesRegex(TypeError, "ResultadoEntrada"):
-            calcular_estatistica_padrao("PD_001", lambda dezenas: False, [object()])
+            calcular_estatistica_padrao("duas_dezenas_sequenciais", lambda dezenas: False, [object()])
 
         with self.assertRaisesRegex(TypeError, "booleano"):
             calcular_estatistica_padrao(
-                "PD_001",
+                "duas_dezenas_sequenciais",
                 lambda dezenas: 1,
                 [criar_resultado(1, (1, 3, 5, 7, 9, 11))],
             )

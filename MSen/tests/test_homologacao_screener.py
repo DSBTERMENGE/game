@@ -80,16 +80,16 @@ class TestHomologacaoScreener(unittest.TestCase):
         self.assertEqual("COBERTURA_DIVERGENTE", self.erro(codigos=self.codigos | {"EXTRA"}))
 
     def test_diagonal_categorico_e_obrigatorio_nao_selecionavel(self):
-        self.assertIn("PAD_PG_004", self.codigos)
+        self.assertIn("PAD_arranjos_diagonais", self.codigos)
         self.assertEqual(
             "COBERTURA_DIVERGENTE",
-            self.erro(codigos=self.codigos - {"PAD_PG_004"}),
+            self.erro(codigos=self.codigos - {"PAD_arranjos_diagonais"}),
         )
         with self.assertRaises(ErroHomologacaoScreener) as contexto:
             validar_homologacao_screener(
                 self.estado,
                 codigos_carregados=self.codigos,
-                codigos_padroes_selecionados=self.padroes | {"PAD_PG_004"},
+                codigos_padroes_selecionados=self.padroes | {"PAD_arranjos_diagonais"},
             )
         self.assertEqual("PADRAO_NAO_HOMOLOGADO", contexto.exception.codigo)
 

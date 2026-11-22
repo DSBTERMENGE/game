@@ -23,14 +23,12 @@ def padrao(
 ):
     return PadraoPersistido(
         identificador,
-        codigo,
         nome,
         descricao,
         num_oco,
         intervalo,
         desvio,
         id_grupo,
-        grupo_cod,
         grupo_nome,
         None,
         None,
@@ -43,7 +41,7 @@ class ApiPadroesTestCase(unittest.TestCase):
         configuracao = {
             "TESTING": True,
             "LISTAR_PADROES": lambda: (),
-            "CRIAR_PADRAO": lambda nome, descricao, grupo_cod: padrao(
+            "CRIAR_PADRAO": lambda nome, descricao, id_grupo: padrao(
                 "PD_004",
                 nome,
                 descricao,
@@ -52,15 +50,15 @@ class ApiPadroesTestCase(unittest.TestCase):
                 intervalo=None,
                 desvio=None,
                 funcao_detectora=None,
-                grupo_cod=grupo_cod,
+                id_grupo=id_grupo,
             ),
-            "EDITAR_PADRAO": lambda codigo, nome, descricao, grupo_cod: padrao(
-                codigo, nome, descricao, grupo_cod=grupo_cod
+            "EDITAR_PADRAO": lambda identificador, nome, descricao, id_grupo: padrao(
+                nome=nome, descricao=descricao, identificador=identificador, id_grupo=id_grupo
             ),
             "ATUALIZAR_FUNCAO_DETECTORA": lambda identificador, funcao: padrao(
                 identificador=identificador, funcao_detectora=funcao
             ),
-            "EXCLUIR_PADRAO": lambda codigo: padrao(codigo),
+            "EXCLUIR_PADRAO": lambda identificador: padrao(identificador=identificador),
         }
         configuracao.update(servicos)
         return criar_app(configuracao).test_client()
@@ -90,7 +88,9 @@ class ApiPadroesTestCase(unittest.TestCase):
             "msen.padroes.sequenciais.detectar_duas_dezenas_sequenciais",
             corpo["padroes"][0]["funcao_detectora"],
         )
-        self.assertEqual("PG_001", corpo["padroes"][0]["grupo_cod"])
+        self.assertEqual(1, corpo["padroes"][0]["id_grupo"])
+        self.assertNotIn("grupo_cod", corpo["padroes"][0])
+        self.assertNotIn("padrao_cod", corpo["padroes"][0])
         self.assertEqual("Dezenas sequenciais", corpo["padroes"][0]["grupo_nome"])
         self.assertFalse(corpo["padroes"][1]["detector_implementado"])
         self.assertIsNone(corpo["padroes"][1]["num_oco"])
@@ -107,31 +107,31 @@ class ApiPadroesTestCase(unittest.TestCase):
     def test_filtra_listagem_por_grupo(self):
         recebidos = []
 
-        def listar(grupo_cod):
-            recebidos.append(grupo_cod)
-            return (padrao(grupo_cod=grupo_cod),)
+        def listar(id_grupo):
+            recebidos.append(id_grupo)
+            return (padrao(id_grupo=id_grupo),)
 
         resposta = self._cliente(LISTAR_PADROES=listar).get(
-            "/api/padroes?grupo_cod=PG_001"
+            "/api/padroes?id_grupo=1"
         )
         self.assertEqual(200, resposta.status_code)
-        self.assertEqual(["PG_001"], recebidos)
+        self.assertEqual([1], recebidos)
         self.assertEqual(1, resposta.get_json()["total"])
 
     def test_rejeita_filtro_de_grupo_invalido(self):
-        resposta = self._cliente().get("/api/padroes?grupo_cod=pg-1")
+        resposta = self._cliente().get("/api/padroes?id_grupo=abc")
         self.assertEqual(400, resposta.status_code)
         self.assertEqual("GRUPO_INVALIDO", resposta.get_json()["erro"]["codigo"])
 
     def test_cria_com_codigo_automatico_e_estatisticas_nulas(self):
         recebidos = []
 
-        def criar(nome, descricao, grupo_cod):
-            recebidos.append((nome, descricao, grupo_cod))
+        def criar(nome, descricao, id_grupo):
+            recebidos.append((nome, descricao, id_grupo))
             return padrao(
                 "PD_004", nome, descricao, identificador=4,
                 num_oco=None, intervalo=None, desvio=None,
-                grupo_cod=grupo_cod,
+                id_grupo=id_grupo,
             )
 
         resposta = self._cliente(CRIAR_PADRAO=criar).post(
@@ -139,34 +139,34 @@ class ApiPadroesTestCase(unittest.TestCase):
             json={
                 "padrao_nome": "  Novo padrão  ",
                 "padrao_descr": "  Regra  ",
-                "grupo_cod": "PG_001",
+                "id_grupo": 1,
             },
         )
 
         self.assertEqual(201, resposta.status_code)
-        self.assertEqual([("Novo padrão", "Regra", "PG_001")], recebidos)
-        self.assertEqual("PD_004", resposta.get_json()["padrao"]["padrao_cod"])
+        self.assertEqual([("Novo padrão", "Regra", 1)], recebidos)
+        self.assertEqual(4, resposta.get_json()["padrao"]["id_padrao"])
         self.assertTrue(resposta.get_json()["padrao"]["detector_implementado"])
 
     def test_edita_somente_nome_e_descricao(self):
         recebidos = []
 
-        def editar(codigo, nome, descricao, grupo_cod):
-            recebidos.append((codigo, nome, descricao, grupo_cod))
-            return padrao(codigo, nome, descricao, grupo_cod=grupo_cod)
+        def editar(identificador, nome, descricao, id_grupo):
+            recebidos.append((identificador, nome, descricao, id_grupo))
+            return padrao(nome=nome, descricao=descricao, identificador=identificador, id_grupo=id_grupo)
 
         resposta = self._cliente(EDITAR_PADRAO=editar).put(
-            "/api/padroes/PD_001",
+            "/api/padroes/1",
             json={
                 "padrao_nome": "Nome revisto",
                 "padrao_descr": "Texto revisto",
-                "grupo_cod": "PG_002",
+                "id_grupo": 2,
             },
         )
 
         self.assertEqual(200, resposta.status_code)
         self.assertEqual(
-            [("PD_001", "Nome revisto", "Texto revisto", "PG_002")], recebidos
+            [(1, "Nome revisto", "Texto revisto", 2)], recebidos
         )
         self.assertEqual(2, resposta.get_json()["padrao"]["num_oco"])
 
@@ -210,16 +210,14 @@ class ApiPadroesTestCase(unittest.TestCase):
         )
 
     def test_exclui_e_devolve_o_registro_removido(self):
-        resposta = self._cliente().delete("/api/padroes/PD_001")
+        resposta = self._cliente().delete("/api/padroes/1")
         self.assertEqual(200, resposta.status_code)
         self.assertEqual("Padrão excluído.", resposta.get_json()["mensagem"])
-        self.assertEqual("PD_001", resposta.get_json()["padrao"]["padrao_cod"])
+        self.assertEqual(1, resposta.get_json()["padrao"]["id_padrao"])
 
     def test_rejeita_campos_calculados_e_codigo_enviados_pelo_usuario(self):
         for campo, valor in (
-            ("padrao_cod", "PD_999"),
             ("id_padrao", 999),
-            ("id_grupo", 999),
             ("grupo_nome", "Alterado"),
             ("num_oco", 999),
             ("intervalo_medio", "1.000000"),
@@ -231,7 +229,7 @@ class ApiPadroesTestCase(unittest.TestCase):
                     json={
                         "padrao_nome": "Nome",
                         "padrao_descr": "Descrição",
-                        "grupo_cod": "PG_001",
+                        "id_grupo": 1,
                         campo: valor,
                     },
                 )
@@ -243,11 +241,11 @@ class ApiPadroesTestCase(unittest.TestCase):
     def test_rejeita_json_campos_e_textos_invalidos(self):
         casos = (
             ([], "JSON_INVALIDO"),
-            ({"padrao_nome": "Nome", "padrao_descr": "Texto", "grupo_cod": "PG_001", "extra": 1}, "CAMPOS_DESCONHECIDOS"),
-            ({"padrao_nome": " ", "padrao_descr": "Texto", "grupo_cod": "PG_001"}, "NOME_INVALIDO"),
-            ({"padrao_nome": "Nome", "padrao_descr": " ", "grupo_cod": "PG_001"}, "DESCRICAO_INVALIDA"),
+            ({"padrao_nome": "Nome", "padrao_descr": "Texto", "id_grupo": 1, "extra": 1}, "CAMPOS_DESCONHECIDOS"),
+            ({"padrao_nome": " ", "padrao_descr": "Texto", "id_grupo": 1}, "NOME_INVALIDO"),
+            ({"padrao_nome": "Nome", "padrao_descr": " ", "id_grupo": 1}, "DESCRICAO_INVALIDA"),
             ({"padrao_nome": "Nome", "padrao_descr": "Texto"}, "GRUPO_INVALIDO"),
-            ({"padrao_nome": "Nome", "padrao_descr": "Texto", "grupo_cod": "pg-1"}, "GRUPO_INVALIDO"),
+            ({"padrao_nome": "Nome", "padrao_descr": "Texto", "id_grupo": 0}, "GRUPO_INVALIDO"),
         )
         for corpo, codigo in casos:
             with self.subTest(codigo=codigo):
@@ -255,13 +253,12 @@ class ApiPadroesTestCase(unittest.TestCase):
                 self.assertEqual(400, resposta.status_code)
                 self.assertEqual(codigo, resposta.get_json()["erro"]["codigo"])
 
-    def test_rejeita_codigo_de_url_invalido(self):
+    def test_rejeita_identificador_de_url_invalido(self):
         resposta = self._cliente().delete("/api/padroes/pd-1")
-        self.assertEqual(400, resposta.status_code)
-        self.assertEqual("CODIGO_INVALIDO", resposta.get_json()["erro"]["codigo"])
+        self.assertEqual(405, resposta.status_code)
 
     def test_duplicidade_retorna_conflito(self):
-        def duplicar(_nome, _descricao, _grupo_cod):
+        def duplicar(_nome, _descricao, _id_grupo):
             raise ErroRepositorioPadrao("PADRAO_DUPLICADO", "detalhe interno")
 
         resposta = self._cliente(CRIAR_PADRAO=duplicar).post(
@@ -269,7 +266,7 @@ class ApiPadroesTestCase(unittest.TestCase):
             json={
                 "padrao_nome": "Nome",
                 "padrao_descr": "Descrição",
-                "grupo_cod": "PG_001",
+                "id_grupo": 1,
             },
         )
         self.assertEqual(409, resposta.status_code)
@@ -280,7 +277,7 @@ class ApiPadroesTestCase(unittest.TestCase):
             raise ErroRepositorioPadrao("PADRAO_NAO_ENCONTRADO", "interno")
 
         resposta = self._cliente(EXCLUIR_PADRAO=ausente).delete(
-            "/api/padroes/PD_999"
+            "/api/padroes/999"
         )
         self.assertEqual(404, resposta.status_code)
         self.assertEqual(
@@ -288,7 +285,7 @@ class ApiPadroesTestCase(unittest.TestCase):
         )
 
     def test_grupo_ausente_retorna_404(self):
-        def grupo_ausente(_nome, _descricao, _grupo_cod):
+        def grupo_ausente(_nome, _descricao, _id_grupo):
             raise ErroRepositorioPadrao("GRUPO_NAO_ENCONTRADO", "interno")
 
         resposta = self._cliente(CRIAR_PADRAO=grupo_ausente).post(
@@ -296,7 +293,7 @@ class ApiPadroesTestCase(unittest.TestCase):
             json={
                 "padrao_nome": "Nome",
                 "padrao_descr": "Descrição",
-                "grupo_cod": "PG_999",
+                "id_grupo": 999,
             },
         )
         self.assertEqual(404, resposta.status_code)

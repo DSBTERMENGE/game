@@ -1,57 +1,41 @@
-"""Persistência exclusiva do cadastro e das estatísticas de padrões."""
+"""Persistência do cadastro e das estatísticas de padrões por identificador."""
 
 from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
-import re
+from decimal import Decimal, ROUND_HALF_UP
 from typing import Any
 
 import psycopg
 
-from msen.database.grupos_padroes_repository import _validar_codigo_grupo
 from msen.padroes import EstatisticaPadrao, resolver_funcao_detectora
 
 
+# As duas colunas técnicas permanecem na seleção somente até a Etapa E.5.
 COLUNAS_PADRAO = """
 p.id_padrao, p.padrao_cod, p.padrao_nome, p.padrao_descr,
 p.num_oco, p.intervalo_medio, p.desv_padrao,
 p.id_grupo, g.grupo_cod, g.grupo_nome,
 p.total_sorteios, p.percentual_ocorrencia, p.funcao_detectora
 """
-FORMATO_CODIGO = re.compile(r"PD_[0-9]{3,}")
 
 
 class ErroRepositorioPadrao(RuntimeError):
-    """Representa uma falha segura ao acessar a tabela `padroes`."""
-
     def __init__(
-        self,
-        codigo: str,
-        mensagem: str,
-        *,
-        padrao_cod: str | None = None,
-        id_padrao: int | None = None,
-    ):
-        """Cria o erro sem incluir SQL, conexão ou credenciais na mensagem."""
-
+        self, codigo: str, mensagem: str, *, id_padrao: int | None = None
+    ) -> None:
         super().__init__(mensagem)
         self.codigo = codigo
-        self.padrao_cod = padrao_cod
         self.id_padrao = id_padrao
 
 
 @dataclass(frozen=True, slots=True)
 class PadraoPersistido:
-    """Representa um padrão persistido e seu grupo conceitual obrigatório."""
-
     id_padrao: int
-    padrao_cod: str
     padrao_nome: str
     padrao_descr: str
     num_oco: int | None
     intervalo_medio: Decimal | None
     desv_padrao: Decimal | None
     id_grupo: int | None = None
-    grupo_cod: str | None = None
     grupo_nome: str | None = None
     total_sorteios: int | None = None
     percentual_ocorrencia: Decimal | None = None
@@ -59,35 +43,26 @@ class PadraoPersistido:
 
 
 def _linha_para_padrao(linha: tuple[Any, ...]) -> PadraoPersistido:
-    """Converte as treze colunas esperadas em um padrão persistido."""
-
     if len(linha) != 13:
         raise ValueError("A consulta de padrão deve retornar exatamente 13 colunas.")
-    return PadraoPersistido(*linha)
+    return PadraoPersistido(
+        linha[0], linha[2], linha[3], linha[4], linha[5], linha[6],
+        linha[7], linha[9], linha[10], linha[11], linha[12],
+    )
 
 
-def _validar_codigo(codigo: str) -> str:
-    """Valida e devolve um código de padrão no formato PD_001."""
-
-    if not isinstance(codigo, str) or FORMATO_CODIGO.fullmatch(codigo) is None:
-        raise ValueError("O código deve seguir o formato PD_001.")
-    return codigo
+def _validar_id(nome: str, valor: int) -> int:
+    if isinstance(valor, bool) or not isinstance(valor, int):
+        raise TypeError(f"{nome} deve ser inteiro.")
+    if valor <= 0:
+        raise ValueError(f"{nome} deve ser positivo.")
+    return valor
 
 
 def _validar_texto(nome: str, valor: str) -> str:
-    """Remove espaços externos e rejeita um texto obrigatório vazio."""
-
     if not isinstance(valor, str) or not valor.strip():
         raise ValueError(f"{nome} deve ser um texto preenchido.")
     return valor.strip()
-
-
-def _validar_id_padrao(id_padrao: int) -> int:
-    if isinstance(id_padrao, bool) or not isinstance(id_padrao, int):
-        raise TypeError("id_padrao deve ser inteiro.")
-    if id_padrao <= 0:
-        raise ValueError("id_padrao deve ser positivo.")
-    return id_padrao
 
 
 def _validar_funcao_detectora(funcao_detectora: str | None) -> str | None:
@@ -102,40 +77,13 @@ def _validar_funcao_detectora(funcao_detectora: str | None) -> str | None:
     return funcao
 
 
-def _validar_limite_percentual(valor: Decimal | int | str) -> Decimal:
-    """Normaliza um limite de 0% a 100% usado em consulta parametrizada."""
-
-    if isinstance(valor, bool) or not isinstance(valor, (Decimal, int, str)):
-        raise TypeError("O limite percentual deve ser Decimal, inteiro ou texto.")
-    try:
-        limite = Decimal(valor)
-    except (InvalidOperation, ValueError) as erro:
-        raise ValueError("O limite percentual deve ser numérico.") from erro
-    if not limite.is_finite() or not Decimal(0) <= limite <= Decimal(100):
-        raise ValueError("O limite percentual deve estar entre 0 e 100.")
-    return limite.quantize(Decimal("0.000001"), rounding=ROUND_HALF_UP)
-
-
 class RepositorioPadroes:
-    """Consulta cadastros e grava somente estatísticas calculadas pelo Python."""
+    """Executa todas as operações públicas por chaves primárias."""
 
     def __init__(self, conexao: psycopg.Connection) -> None:
-        """Associa o repositório a uma conexão Psycopg já configurada."""
-
         if not isinstance(conexao, psycopg.Connection):
             raise TypeError("O repositório exige uma conexão Psycopg válida.")
         self._conexao = conexao
-
-    @staticmethod
-    def _selecionar_por_codigo(cursor, padrao_cod: str):
-        """Seleciona um padrão e os dados de seu grupo usando o cursor ativo."""
-
-        cursor.execute(
-            f"SELECT {COLUNAS_PADRAO} FROM padroes_subgrupo p "
-            "JOIN padroes_grupo g USING (id_grupo) WHERE p.padrao_cod = %s",
-            (padrao_cod,),
-        )
-        return cursor.fetchone()
 
     @staticmethod
     def _selecionar_por_id(cursor, id_padrao: int):
@@ -146,28 +94,15 @@ class RepositorioPadroes:
         )
         return cursor.fetchone()
 
-    @staticmethod
-    def _obter_id_grupo(cursor, grupo_cod: str) -> int:
-        """Obtém o identificador do grupo ou informa que ele não existe."""
+    def listar(self) -> tuple[PadraoPersistido, ...]:
+        return self._listar_com_filtro()
 
-        codigo = _validar_codigo_grupo(grupo_cod)
-        cursor.execute(
-            "SELECT id_grupo FROM padroes_grupo WHERE grupo_cod = %s", (codigo,)
-        )
-        linha = cursor.fetchone()
-        if linha is None:
-            raise ErroRepositorioPadrao(
-                "GRUPO_NAO_ENCONTRADO", "O grupo de padrões não foi encontrado."
-            )
-        return linha[0]
+    def listar_por_grupo_id(self, id_grupo: int) -> tuple[PadraoPersistido, ...]:
+        return self._listar_com_filtro(_validar_id("id_grupo", id_grupo))
 
-    def listar(self, grupo_cod: str | None = None) -> tuple[PadraoPersistido, ...]:
-        """Lista os padrões, opcionalmente limitados a um grupo válido."""
-
-        codigo_grupo = (
-            None if grupo_cod is None else _validar_codigo_grupo(grupo_cod)
-        )
-
+    def _listar_com_filtro(
+        self, id_grupo: int | None = None
+    ) -> tuple[PadraoPersistido, ...]:
         try:
             with self._conexao.transaction():
                 with self._conexao.cursor() as cursor:
@@ -175,125 +110,53 @@ class RepositorioPadroes:
                         f"SELECT {COLUNAS_PADRAO} FROM padroes_subgrupo p "
                         "JOIN padroes_grupo g USING (id_grupo)"
                     )
-                    parametros: tuple[str, ...] = ()
-                    if codigo_grupo is not None:
-                        consulta += " WHERE g.grupo_cod = %s"
-                        parametros = (codigo_grupo,)
-                    consulta += " ORDER BY p.padrao_cod"
+                    parametros: tuple[int, ...] = ()
+                    if id_grupo is not None:
+                        consulta += " WHERE p.id_grupo = %s"
+                        parametros = (id_grupo,)
+                    consulta += " ORDER BY p.padrao_nome, p.id_padrao"
                     cursor.execute(consulta, parametros)
-                    return tuple(
-                        _linha_para_padrao(linha) for linha in cursor.fetchall()
-                    )
+                    return tuple(_linha_para_padrao(linha) for linha in cursor.fetchall())
         except psycopg.Error:
             raise ErroRepositorioPadrao(
                 "FALHA_LISTAGEM", "Não foi possível listar os padrões."
             ) from None
 
-    def listar_raros(
-        self,
-        limite_percentual: Decimal | int | str,
-        total_sorteios: int,
-        codigos_com_detector: tuple[str, ...],
-    ) -> tuple[PadraoPersistido, ...]:
-        """Lista somente padrões aprovados abaixo do limite estrito informado."""
-
-        limite = _validar_limite_percentual(limite_percentual)
-        if (
-            isinstance(total_sorteios, bool)
-            or not isinstance(total_sorteios, int)
-            or total_sorteios <= 0
-        ):
-            raise ValueError("total_sorteios deve ser inteiro positivo.")
-        if not isinstance(codigos_com_detector, tuple) or not codigos_com_detector:
-            raise ValueError("Informe ao menos um código com detector aprovado.")
-        codigos = tuple(_validar_codigo(codigo) for codigo in codigos_com_detector)
-        if len(codigos) != len(set(codigos)):
-            raise ValueError("Os códigos com detector não podem se repetir.")
-
-        try:
-            with self._conexao.transaction():
-                with self._conexao.cursor() as cursor:
-                    cursor.execute(
-                        "SELECT COUNT(*), "
-                        "COUNT(*) FILTER (WHERE total_sorteios IS NULL OR "
-                        "percentual_ocorrencia IS NULL), "
-                        "COUNT(*) FILTER (WHERE total_sorteios <> %s) "
-                        "FROM padroes_subgrupo WHERE padrao_cod = ANY(%s)",
-                        (total_sorteios, list(codigos)),
-                    )
-                    encontrados, incompletos, divergentes = cursor.fetchone()
-                    if encontrados != len(codigos) or incompletos or divergentes:
-                        raise ErroRepositorioPadrao(
-                            "FOTOGRAFIA_INCOMPATIVEL",
-                            "Os padrões não possuem a fotografia histórica esperada.",
-                        )
-                    cursor.execute(
-                        f"SELECT {COLUNAS_PADRAO} FROM padroes_subgrupo p "
-                        "JOIN padroes_grupo g USING (id_grupo) "
-                        "WHERE p.padrao_cod = ANY(%s) "
-                        "AND p.total_sorteios = %s "
-                        "AND p.percentual_ocorrencia < %s "
-                        "ORDER BY p.padrao_cod",
-                        (list(codigos), total_sorteios, limite),
-                    )
-                    return tuple(
-                        _linha_para_padrao(linha) for linha in cursor.fetchall()
-                    )
-        except ErroRepositorioPadrao:
-            raise
-        except psycopg.Error:
-            raise ErroRepositorioPadrao(
-                "FALHA_LISTAGEM_RAROS",
-                "Não foi possível selecionar os padrões raros.",
-            ) from None
-
-    def criar(
-        self,
-        padrao_nome: str,
-        padrao_descr: str,
-        grupo_cod: str,
-        funcao_detectora: str | None = None,
+    def criar_por_grupo_id(
+        self, padrao_nome: str, padrao_descr: str, id_grupo: int
     ) -> PadraoPersistido:
-        """Cria um cadastro com código automático que nunca será reutilizado.
-
-        Parâmetros:
-            padrao_nome: Nome curto preenchido pelo usuário.
-            padrao_descr: Explicação detalhada preenchida pelo usuário.
-            grupo_cod: Código do grupo conceitual obrigatório.
-
-        Retorno:
-            Linha criada com estatísticas nulas e código estável.
-
-        Regra:
-            A sequência PostgreSQL pode deixar lacunas em caso de erro, mas
-            nunca reaproveita o código de um padrão excluído.
-        """
-
+        grupo = _validar_id("id_grupo", id_grupo)
         nome = _validar_texto("padrao_nome", padrao_nome)
         descricao = _validar_texto("padrao_descr", padrao_descr)
-        codigo_grupo = _validar_codigo_grupo(grupo_cod)
-        funcao = _validar_funcao_detectora(funcao_detectora)
         try:
             with self._conexao.transaction():
                 with self._conexao.cursor() as cursor:
-                    id_grupo = self._obter_id_grupo(cursor, codigo_grupo)
+                    cursor.execute(
+                        "SELECT 1 FROM padroes_grupo WHERE id_grupo = %s", (grupo,)
+                    )
+                    if cursor.fetchone() is None:
+                        raise ErroRepositorioPadrao(
+                            "GRUPO_NAO_ENCONTRADO",
+                            "O grupo de padrões não foi encontrado.",
+                        )
+                    # Compatibilidade transitória com o esquema anterior à E.5.
                     cursor.execute("SELECT NEXTVAL('padroes_subgrupo_codigo_seq')")
-                    numero = cursor.fetchone()[0]
-                    codigo = f"PD_{numero:03d}"
+                    codigo_transitorio = f"PD_{cursor.fetchone()[0]:03d}"
                     cursor.execute(
                         "INSERT INTO padroes_subgrupo "
-                        "(id_grupo, padrao_cod, padrao_nome, padrao_descr, "
-                        "funcao_detectora) VALUES (%s, %s, %s, %s, %s)",
-                        (id_grupo, codigo, nome, descricao, funcao),
+                        "(id_grupo, padrao_cod, padrao_nome, padrao_descr, funcao_detectora) "
+                        "VALUES (%s, %s, %s, %s, NULL) RETURNING id_padrao",
+                        (grupo, codigo_transitorio, nome, descricao),
                     )
                     return _linha_para_padrao(
-                        self._selecionar_por_codigo(cursor, codigo)
+                        self._selecionar_por_id(cursor, cursor.fetchone()[0])
                     )
         except ErroRepositorioPadrao:
             raise
         except psycopg.errors.UniqueViolation:
             raise ErroRepositorioPadrao(
-                "PADRAO_DUPLICADO", "Já existe um padrão com o nome informado."
+                "PADRAO_DUPLICADO",
+                "Já existe um padrão com o nome informado neste grupo.",
             ) from None
         except psycopg.Error:
             raise ErroRepositorioPadrao(
@@ -303,9 +166,7 @@ class RepositorioPadroes:
     def atualizar_funcao_detectora(
         self, id_padrao: int, funcao_detectora: str | None
     ) -> PadraoPersistido:
-        """Altera somente a função detectora usando o identificador interno."""
-
-        identificador = _validar_id_padrao(id_padrao)
+        identificador = _validar_id("id_padrao", id_padrao)
         funcao = _validar_funcao_detectora(funcao_detectora)
         try:
             with self._conexao.transaction():
@@ -317,8 +178,7 @@ class RepositorioPadroes:
                     )
                     if cursor.fetchone() is None:
                         raise ErroRepositorioPadrao(
-                            "PADRAO_NAO_ENCONTRADO",
-                            "O padrão não foi encontrado.",
+                            "PADRAO_NAO_ENCONTRADO", "O padrão não foi encontrado.",
                             id_padrao=identificador,
                         )
                     return _linha_para_padrao(
@@ -328,167 +188,81 @@ class RepositorioPadroes:
             raise
         except psycopg.Error:
             raise ErroRepositorioPadrao(
-                "FALHA_ATUALIZACAO_FUNCAO",
-                "Não foi possível atualizar a função detectora.",
+                "FALHA_ATUALIZACAO", "Não foi possível atualizar o detector.",
                 id_padrao=identificador,
             ) from None
 
-    def atualizar_textos(
-        self,
-        padrao_cod: str,
-        padrao_nome: str,
-        padrao_descr: str,
-        grupo_cod: str,
+    def atualizar_textos_por_id(
+        self, id_padrao: int, padrao_nome: str, padrao_descr: str, id_grupo: int
     ) -> PadraoPersistido:
-        """Altera grupo, nome e descrição sem modificar código ou estatísticas.
-
-        Código e estatísticas não são parâmetros desta operação e permanecem
-        inalterados. Código inexistente produz erro funcional explícito.
-        """
-
-        codigo = _validar_codigo(padrao_cod)
+        identificador = _validar_id("id_padrao", id_padrao)
+        grupo = _validar_id("id_grupo", id_grupo)
         nome = _validar_texto("padrao_nome", padrao_nome)
         descricao = _validar_texto("padrao_descr", padrao_descr)
-        codigo_grupo = _validar_codigo_grupo(grupo_cod)
         try:
             with self._conexao.transaction():
                 with self._conexao.cursor() as cursor:
-                    id_grupo = self._obter_id_grupo(cursor, codigo_grupo)
                     cursor.execute(
-                        "UPDATE padroes_subgrupo SET id_grupo = %s, "
-                        "padrao_nome = %s, padrao_descr = %s "
-                        "WHERE padrao_cod = %s "
-                        "RETURNING padrao_cod",
-                        (id_grupo, nome, descricao, codigo),
+                        "UPDATE padroes_subgrupo SET id_grupo = %s, padrao_nome = %s, "
+                        "padrao_descr = %s WHERE id_padrao = %s RETURNING id_padrao",
+                        (grupo, nome, descricao, identificador),
                     )
-                    linha = cursor.fetchone()
-                    if linha is None:
+                    if cursor.fetchone() is None:
                         raise ErroRepositorioPadrao(
-                            "PADRAO_NAO_ENCONTRADO",
-                            "O padrão não foi encontrado.",
-                            padrao_cod=codigo,
+                            "PADRAO_NAO_ENCONTRADO", "O padrão não foi encontrado.",
+                            id_padrao=identificador,
                         )
                     return _linha_para_padrao(
-                        self._selecionar_por_codigo(cursor, codigo)
+                        self._selecionar_por_id(cursor, identificador)
                     )
         except ErroRepositorioPadrao:
             raise
+        except psycopg.errors.ForeignKeyViolation:
+            raise ErroRepositorioPadrao(
+                "GRUPO_NAO_ENCONTRADO", "O grupo de padrões não foi encontrado.",
+                id_padrao=identificador,
+            ) from None
         except psycopg.errors.UniqueViolation:
             raise ErroRepositorioPadrao(
                 "PADRAO_DUPLICADO",
-                "Já existe um padrão com o nome informado.",
-                padrao_cod=codigo,
+                "Já existe um padrão com o nome informado neste grupo.",
+                id_padrao=identificador,
             ) from None
         except psycopg.Error:
             raise ErroRepositorioPadrao(
-                "FALHA_ATUALIZACAO",
-                "Não foi possível atualizar o padrão.",
-                padrao_cod=codigo,
+                "FALHA_ATUALIZACAO", "Não foi possível atualizar o padrão.",
+                id_padrao=identificador,
             ) from None
 
-    def excluir(self, padrao_cod: str) -> PadraoPersistido:
-        """Exclui o cadastro indicado sem reutilizar seu código no futuro."""
-
-        codigo = _validar_codigo(padrao_cod)
+    def excluir_por_id(self, id_padrao: int) -> PadraoPersistido:
+        identificador = _validar_id("id_padrao", id_padrao)
         try:
             with self._conexao.transaction():
                 with self._conexao.cursor() as cursor:
-                    linha = self._selecionar_por_codigo(cursor, codigo)
+                    linha = self._selecionar_por_id(cursor, identificador)
                     if linha is None:
                         raise ErroRepositorioPadrao(
-                            "PADRAO_NAO_ENCONTRADO",
-                            "O padrão não foi encontrado.",
-                            padrao_cod=codigo,
+                            "PADRAO_NAO_ENCONTRADO", "O padrão não foi encontrado.",
+                            id_padrao=identificador,
                         )
+                    item = _linha_para_padrao(linha)
                     cursor.execute(
-                        "DELETE FROM padroes_subgrupo WHERE padrao_cod = %s",
-                        (codigo,),
+                        "DELETE FROM padroes_subgrupo WHERE id_padrao = %s",
+                        (identificador,),
                     )
-                    return _linha_para_padrao(linha)
+                    return item
         except ErroRepositorioPadrao:
             raise
         except psycopg.Error:
             raise ErroRepositorioPadrao(
-                "FALHA_EXCLUSAO",
-                "Não foi possível excluir o padrão.",
-                padrao_cod=codigo,
+                "FALHA_EXCLUSAO", "Não foi possível excluir o padrão.",
+                id_padrao=identificador,
             ) from None
 
-    def garantir_cadastro(
-        self,
-        padrao_cod: str,
-        padrao_nome: str,
-        padrao_descr: str,
-        grupo_cod: str,
+    def atualizar_estatistica_por_id(
+        self, id_padrao: int, estatistica: EstatisticaPadrao, total_sorteios: int
     ) -> PadraoPersistido:
-        """Insere um cadastro ausente sem sobrescrever textos já editados.
-
-        Parâmetros:
-            padrao_cod: Código estável associado ao detector Python.
-            padrao_nome: Nome inicial apresentado ao usuário.
-            padrao_descr: Explicação inicial da regra.
-            grupo_cod: Código do grupo conceitual obrigatório.
-
-        Retorno:
-            A linha inserida ou a linha preexistente com o mesmo código.
-
-        Regra:
-            Um conflito pelo código preserva nome e descrição existentes. Outro
-            conflito de unicidade é tratado como cadastro inconsistente.
-        """
-
-        codigo = _validar_codigo(padrao_cod)
-        nome = _validar_texto("padrao_nome", padrao_nome)
-        descricao = _validar_texto("padrao_descr", padrao_descr)
-        codigo_grupo = _validar_codigo_grupo(grupo_cod)
-        try:
-            with self._conexao.transaction():
-                with self._conexao.cursor() as cursor:
-                    id_grupo = self._obter_id_grupo(cursor, codigo_grupo)
-                    cursor.execute(
-                        "INSERT INTO padroes_subgrupo "
-                        "(id_grupo, padrao_cod, padrao_nome, padrao_descr) "
-                        "VALUES (%s, %s, %s, %s) "
-                        "ON CONFLICT (padrao_cod) DO NOTHING "
-                        "RETURNING padrao_cod",
-                        (id_grupo, codigo, nome, descricao),
-                    )
-                    linha = cursor.fetchone()
-                    return _linha_para_padrao(
-                        self._selecionar_por_codigo(cursor, codigo)
-                    )
-        except ErroRepositorioPadrao:
-            raise
-        except psycopg.errors.UniqueViolation:
-            raise ErroRepositorioPadrao(
-                "CADASTRO_CONFLITANTE",
-                "Já existe outro padrão com o nome informado.",
-                padrao_cod=codigo,
-            ) from None
-        except psycopg.Error:
-            raise ErroRepositorioPadrao(
-                "FALHA_CADASTRO",
-                "Não foi possível garantir o cadastro do padrão.",
-                padrao_cod=codigo,
-            ) from None
-
-    def atualizar_estatistica(
-        self, estatistica: EstatisticaPadrao, total_sorteios: int
-    ) -> PadraoPersistido:
-        """Grava a fotografia estatística atual de um padrão cadastrado.
-
-        Parâmetros:
-            estatistica: Resumo produzido pelas funções históricas aprovadas.
-            total_sorteios: Quantidade de resultados usada como denominador.
-
-        Retorno:
-            Linha atualizada, preservando código, nome e descrição.
-
-        Regra:
-            Valores digitados pelo frontend não participam deste método. Código
-            ausente gera erro explícito e não cria cadastro implicitamente.
-        """
-
+        identificador = _validar_id("id_padrao", id_padrao)
         if not isinstance(estatistica, EstatisticaPadrao):
             raise TypeError("A atualização exige uma EstatisticaPadrao.")
         if (
@@ -500,13 +274,9 @@ class RepositorioPadroes:
         if estatistica.num_oco > total_sorteios:
             raise ValueError("As ocorrências não podem superar o total de sorteios.")
         percentual = (
-            None
-            if total_sorteios == 0
-            else (
-                Decimal(estatistica.num_oco)
-                * Decimal("100")
-                / Decimal(total_sorteios)
-            ).quantize(Decimal("0.000001"), rounding=ROUND_HALF_UP)
+            None if total_sorteios == 0 else
+            (Decimal(estatistica.num_oco) * Decimal("100") / Decimal(total_sorteios))
+            .quantize(Decimal("0.000001"), rounding=ROUND_HALF_UP)
         )
         try:
             with self._conexao.transaction():
@@ -514,28 +284,23 @@ class RepositorioPadroes:
                     cursor.execute(
                         "UPDATE padroes_subgrupo SET num_oco = %s, total_sorteios = %s, "
                         "percentual_ocorrencia = %s, intervalo_medio = %s, "
-                        "desv_padrao = %s WHERE padrao_cod = %s "
-                        "RETURNING padrao_cod",
+                        "desv_padrao = %s WHERE id_padrao = %s RETURNING id_padrao",
                         (
                             estatistica.num_oco,
                             None if total_sorteios == 0 else total_sorteios,
                             percentual,
                             estatistica.intervalo_medio,
                             estatistica.desv_padrao,
-                            estatistica.padrao_cod,
+                            identificador,
                         ),
                     )
-                    linha = cursor.fetchone()
-                    if linha is None:
+                    if cursor.fetchone() is None:
                         raise ErroRepositorioPadrao(
-                            "PADRAO_NAO_ENCONTRADO",
-                            "O padrão não está cadastrado.",
-                            padrao_cod=estatistica.padrao_cod,
+                            "PADRAO_NAO_ENCONTRADO", "O padrão não está cadastrado.",
+                            id_padrao=identificador,
                         )
                     return _linha_para_padrao(
-                        self._selecionar_por_codigo(
-                            cursor, estatistica.padrao_cod
-                        )
+                        self._selecionar_por_id(cursor, identificador)
                     )
         except ErroRepositorioPadrao:
             raise
@@ -543,5 +308,5 @@ class RepositorioPadroes:
             raise ErroRepositorioPadrao(
                 "FALHA_ATUALIZACAO",
                 "Não foi possível atualizar a estatística do padrão.",
-                padrao_cod=estatistica.padrao_cod,
+                id_padrao=identificador,
             ) from None

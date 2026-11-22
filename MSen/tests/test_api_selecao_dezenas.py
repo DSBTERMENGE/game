@@ -5,6 +5,7 @@ import time
 import unittest
 
 import psycopg
+from io import BytesIO
 
 from msen.api import criar_app
 from msen.api.selecao_dezenas import GerenciadorBacktests
@@ -32,6 +33,7 @@ class ApiSelecaoDezenasTestCase(unittest.TestCase):
         self.previsoes = []
         self.persistencias = []
         self.disparos_screener = []
+        self.selecoes_aprovadas = []
         self.previas_backtest = []
         self.gerenciador_backtest = GerenciadorBacktests(
             lambda solicitacao, progresso, cancelado: (
@@ -106,6 +108,13 @@ class ApiSelecaoDezenasTestCase(unittest.TestCase):
                     "exclusoes": [],
                 }
             ),
+            "REGISTRAR_SELECAO_APROVADA": lambda alvo, combinacoes: (
+                self.selecoes_aprovadas.append((alvo, combinacoes))
+                or {"id_lote_jogos": 8, "quantidade_combinacoes": len(combinacoes)}
+            ),
+            "GERAR_EXCEL_SELECAO_APROVADA": lambda alvo, combinacoes: (
+                BytesIO(b"xlsx"), f"selecao_concurso_{alvo}.xlsx"
+            ),
         })
         self.cliente = self.app.test_client()
 
@@ -134,6 +143,22 @@ class ApiSelecaoDezenasTestCase(unittest.TestCase):
         self.assertIn('addEventListener("dblclick"', codigo)
         self.assertIn("Nenhuma combinação foi aprovada", codigo)
         self.assertIn("/screener`", codigo)
+        self.assertNotIn("limite_raridade", codigo)
+
+    def test_registra_e_exporta_somente_combinacoes_aprovadas(self) -> None:
+        jogos = [[1, 2, 3, 4, 5, 6], [1, 2, 3, 4, 5, 7]]
+        registro = self.cliente.post(
+            "/api/selecao-dezenas/alvos/19/selecao-aprovada",
+            json={"combinacoes": jogos},
+        )
+        excel = self.cliente.post(
+            "/api/selecao-dezenas/alvos/19/selecao-aprovada/excel",
+            json={"combinacoes": jogos},
+        )
+        self.assertEqual(201, registro.status_code)
+        self.assertEqual((19, jogos), self.selecoes_aprovadas[0])
+        self.assertEqual(200, excel.status_code)
+        self.assertIn("spreadsheetml", excel.content_type)
 
     def test_previa_normaliza_periodo_e_configuracao(self) -> None:
         resposta = self.cliente.post("/api/selecao-dezenas/previa", json={
@@ -327,7 +352,6 @@ class ApiSelecaoDezenasTestCase(unittest.TestCase):
             json={
                 "quantidade_maxima_jogos": 120,
                 "valor_unitario_centavos": 500,
-                "limite_raridade": "10.000000",
             },
         )
         self.assertEqual(200, resposta.status_code)
@@ -341,6 +365,18 @@ class ApiSelecaoDezenasTestCase(unittest.TestCase):
         resposta = self.cliente.post(
             "/api/selecao-dezenas/alvos/9/screener",
             json={"quantidade_maxima_jogos": 0, "valor_unitario_centavos": 500},
+        )
+        self.assertEqual(400, resposta.status_code)
+        self.assertEqual([], self.disparos_screener)
+
+    def test_rejeita_limite_de_raridade_obsoleto(self) -> None:
+        resposta = self.cliente.post(
+            "/api/selecao-dezenas/alvos/9/screener",
+            json={
+                "quantidade_maxima_jogos": 120,
+                "valor_unitario_centavos": 500,
+                "limite_raridade": 10,
+            },
         )
         self.assertEqual(400, resposta.status_code)
         self.assertEqual([], self.disparos_screener)

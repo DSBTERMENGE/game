@@ -37,6 +37,68 @@ class RelatorioPersistenciaCombinacoes:
     quantidade_combinacoes: int
 
 
+def normalizar_combinacoes_aprovadas(
+    combinacoes: Iterable[Iterable[int]],
+) -> tuple[tuple[int, int, int, int, int, int], ...]:
+    jogos = tuple(tuple(sorted(jogo)) for jogo in combinacoes)
+    if not jogos:
+        raise ErroCombinacoesSelecao(
+            "SEM_COMBINACOES_APROVADAS", "Não existem combinações aprovadas para registrar."
+        )
+    if len(jogos) != len(set(jogos)):
+        raise ErroCombinacoesSelecao(
+            "COMBINACOES_REPETIDAS", "A seleção contém combinações repetidas."
+        )
+    for jogo in jogos:
+        if len(jogo) != QUANTIDADE_DEZENAS_JOGO:
+            raise ErroCombinacoesSelecao(
+                "COMBINACAO_INVALIDA", "Cada combinação deve possuir seis dezenas."
+            )
+        try:
+            if _normalizar_dezenas(jogo) != jogo:
+                raise ValueError
+        except (TypeError, ValueError) as erro:
+            raise ErroCombinacoesSelecao(
+                "COMBINACAO_INVALIDA", "As combinações informadas são inválidas."
+            ) from erro
+    return jogos
+
+
+def persistir_combinacoes_aprovadas(
+    conexao: psycopg.Connection,
+    id_alvo_selecao: int,
+    combinacoes: Iterable[Iterable[int]],
+) -> RelatorioPersistenciaCombinacoes:
+    """Registra atomicamente somente os jogos aprovados pelo Screener."""
+    jogos = normalizar_combinacoes_aprovadas(combinacoes)
+    dezenas_alvo = set(_dezenas_retornadas_do_alvo(conexao, id_alvo_selecao))
+    if any(not set(jogo).issubset(dezenas_alvo) for jogo in jogos):
+        raise ErroCombinacoesSelecao(
+            "COMBINACAO_FORA_DO_ALVO",
+            "Uma combinação possui dezena que não pertence ao concurso-alvo.",
+        )
+    with conexao.transaction():
+        with conexao.cursor() as cursor:
+            cursor.execute(
+                "INSERT INTO lotes_jogos_selecao "
+                "(id_alvo_selecao,quantidade_dezenas,quantidade_combinacoes) "
+                "VALUES (%s,%s,%s) RETURNING id_lote_jogos",
+                (id_alvo_selecao, len(dezenas_alvo), len(jogos)),
+            )
+            id_lote = cursor.fetchone()[0]
+            cursor.executemany(
+                "INSERT INTO jogos_selecao_dezenas "
+                "(id_lote_jogos,ordem,dezena_1,dezena_2,dezena_3,dezena_4,dezena_5,dezena_6) "
+                "VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
+                ((id_lote, ordem, *jogo) for ordem, jogo in enumerate(jogos, 1)),
+            )
+            cursor.execute(
+                "UPDATE lotes_jogos_selecao SET estado='CONCLUIDO',"
+                "concluido_em=CURRENT_TIMESTAMP WHERE id_lote_jogos=%s", (id_lote,),
+            )
+    return RelatorioPersistenciaCombinacoes(id_lote, id_alvo_selecao, len(jogos))
+
+
 def _normalizar_dezenas(dezenas: Iterable[int]) -> tuple[int, ...]:
     itens = tuple(dezenas)
     if any(isinstance(item, bool) or not isinstance(item, int) for item in itens):

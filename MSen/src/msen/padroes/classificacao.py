@@ -3,47 +3,41 @@
 from dataclasses import dataclass
 from collections.abc import Sequence
 
-from .iniciais import (
-    CODIGO_DUAS_SEQUENCIAIS,
-    CODIGO_MAIS_DE_TRES_SEQUENCIAIS,
-    CODIGO_TRES_SEQUENCIAIS,
-)
 from .sequenciais import AnaliseSequencial, analisar_dezenas_sequenciais
 
 
-CODIGO_GRUPO_SEQUENCIAIS = "PG_001"
+CHAVE_DUAS_SEQUENCIAIS = "duas_dezenas_sequenciais"
+CHAVE_TRES_SEQUENCIAIS = "tres_dezenas_sequenciais"
+CHAVE_MAIS_DE_TRES_SEQUENCIAIS = "mais_de_tres_dezenas_sequenciais"
 
 
 @dataclass(frozen=True, slots=True)
 class ClassificacaoGrupoSequenciais:
-    """Decisão exclusiva do grupo PG_001 acompanhada de sua evidência."""
+    """Decisão semântica do grupo sequencial acompanhada de sua evidência."""
 
-    grupo_cod: str
-    padrao_cod: str | None
+    chave_padrao: str | None
     evidencia: AnaliseSequencial
 
 
 def classificar_grupo_dezenas_sequenciais(
     dezenas: Sequence[int],
 ) -> ClassificacaoGrupoSequenciais:
-    """Classifica as seis dezenas pelo maior bloco consecutivo do grupo PG_001.
+    """Classifica as seis dezenas pelo maior bloco consecutivo.
 
-    Retorna `PD_001` para maior bloco de dois, `PD_002` para três e `PD_003`
-    para quatro, cinco ou seis. Quando o maior bloco possui somente uma dezena,
-    não identifica padrão. A dezena 60 não é consecutiva da dezena 01.
+    A resposta usa uma chave conceitual, sem depender do identificador do banco.
+    Quando o maior bloco possui somente uma dezena, não identifica padrão.
     """
 
     evidencia = analisar_dezenas_sequenciais(dezenas)
-    codigos_por_tamanho = {
-        2: CODIGO_DUAS_SEQUENCIAIS,
-        3: CODIGO_TRES_SEQUENCIAIS,
+    chaves_por_tamanho = {
+        2: CHAVE_DUAS_SEQUENCIAIS,
+        3: CHAVE_TRES_SEQUENCIAIS,
     }
     if evidencia.maior_tamanho > 3:
-        padrao_cod = CODIGO_MAIS_DE_TRES_SEQUENCIAIS
+        chave_padrao = CHAVE_MAIS_DE_TRES_SEQUENCIAIS
     else:
-        padrao_cod = codigos_por_tamanho.get(evidencia.maior_tamanho)
+        chave_padrao = chaves_por_tamanho.get(evidencia.maior_tamanho)
     return ClassificacaoGrupoSequenciais(
-        grupo_cod=CODIGO_GRUPO_SEQUENCIAIS,
-        padrao_cod=padrao_cod,
+        chave_padrao=chave_padrao,
         evidencia=evidencia,
     )

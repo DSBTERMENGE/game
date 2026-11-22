@@ -13,10 +13,13 @@ class CriterioValidacaoDiagonalTestCase(unittest.TestCase):
         self.criterio = criar_definicao_criterio_diagonal()
 
     def test_define_contrato_categorico_do_grupo_pg004(self) -> None:
-        self.assertEqual("PAD_PG_004", self.criterio.codigo)
+        self.assertEqual("PAD_arranjos_diagonais", self.criterio.codigo)
         self.assertEqual("PADRAO", self.criterio.categoria)
         self.assertEqual("CATEGORICO", self.criterio.tipo_resultado)
-        self.assertEqual("PG_004", self.criterio.grupo_codigo)
+        self.assertEqual(
+            "msen.padroes.diagonais.analisar_assinaturas_diagonais",
+            self.criterio.funcao_vinculo_python,
+        )
         self.assertIsNone(self.criterio.precisao_decimal)
         self.assertRegex(self.criterio.assinatura_funcao, r"^[0-9a-f]{64}$")
         self.assertRegex(self.criterio.assinatura_regra, r"^[0-9a-f]{64}$")
@@ -43,7 +46,7 @@ class CriterioValidacaoDiagonalTestCase(unittest.TestCase):
     def test_criterio_integra_o_catalogo_apos_migracao_validada(self) -> None:
         ativos = {item.codigo for item in criar_registro_criterios_producao().listar()}
 
-        self.assertIn("PAD_PG_004", ativos)
+        self.assertIn("PAD_arranjos_diagonais", ativos)
 
 
 if __name__ == "__main__":

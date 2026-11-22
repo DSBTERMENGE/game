@@ -4,35 +4,27 @@ export function validarDetalhesPadroes(detalhes, familia) {
   if (!detalhes || !Array.isArray(detalhes.grupos)) return false;
   let saldo = familia.entrada;
   let exclusoes = 0;
-  const codigos = new Set();
+  const ids = new Set();
   for (const grupo of detalhes.grupos) {
     if (grupo.entrada !== saldo || grupo.entrada !== grupo.exclusoes + grupo.saldo) return false;
     if (!Array.isArray(grupo.padroes)) return false;
     for (const padrao of grupo.padroes) {
-      if (codigos.has(padrao.padrao_cod)) return false;
-      codigos.add(padrao.padrao_cod);
+      if (!Number.isInteger(padrao.id_padrao) || ids.has(padrao.id_padrao)) return false;
+      ids.add(padrao.id_padrao);
     }
     exclusoes += grupo.exclusoes;
     saldo = grupo.saldo;
   }
-  let encontrouFiltroPosterior = false;
-  let saldoAposDetalhes = familia.saldo;
   const filtrosDetalhados = new Set();
   for (const filtro of familia.filtros) {
-    const codigoPadrao = filtro.codigo.replace(/^PAD_/, "");
-    if (codigos.has(codigoPadrao)) {
-      if (encontrouFiltroPosterior) return false;
-      filtrosDetalhados.add(codigoPadrao);
-    } else if (!encontrouFiltroPosterior) {
-      encontrouFiltroPosterior = true;
-      saldoAposDetalhes = filtro.entrada;
-    }
+    const correspondencia = /^PADRAO_ID_(\d+)$/.exec(filtro.codigo);
+    if (!correspondencia) return false;
+    const idPadrao = Number(correspondencia[1]);
+    if (!ids.has(idPadrao) || filtrosDetalhados.has(idPadrao)) return false;
+    filtrosDetalhados.add(idPadrao);
   }
-  if (filtrosDetalhados.size !== codigos.size) return false;
-  const exclusoesDetalhadas = familia.entrada - saldoAposDetalhes;
-  return exclusoes === exclusoesDetalhadas
-    && saldo === saldoAposDetalhes
-    && saldoAposDetalhes >= familia.saldo;
+  if (filtrosDetalhados.size !== ids.size) return false;
+  return exclusoes === familia.exclusoes && saldo === familia.saldo;
 }
 
 export function validarQuadroExtensivel(dados) {

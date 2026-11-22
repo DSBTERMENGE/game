@@ -11,7 +11,7 @@ async function requisitar(url, opcoes = {}, fetchImpl = fetch) {
 }
 
 function normalizar(grupo) {
-  return { ...grupo, id: grupo.grupo_cod, titulo: grupo.grupo_nome, descricao: grupo.grupo_descr };
+  return { ...grupo, id: grupo.id_grupo, titulo: grupo.grupo_nome, descricao: grupo.grupo_descr };
 }
 
 const ordenarPorNome = (a, b) => a.titulo.localeCompare(
@@ -34,14 +34,14 @@ export function criarApiGrupos(fetchImpl = fetch) {
       }, fetchImpl);
       return { registro: normalizar(corpo.grupo) };
     },
-    async atualizar(codigo, dados) {
-      const corpo = await requisitar(`${BASE}/${encodeURIComponent(codigo)}`, {
+    async atualizar(idGrupo, dados) {
+      const corpo = await requisitar(`${BASE}/${encodeURIComponent(idGrupo)}`, {
         method: "PUT", body: JSON.stringify({ grupo_nome: dados.titulo, grupo_descr: dados.descricao }),
       }, fetchImpl);
       return { registro: normalizar(corpo.grupo) };
     },
-    excluir(codigo) {
-      return requisitar(`${BASE}/${encodeURIComponent(codigo)}`, { method: "DELETE" }, fetchImpl);
+    excluir(idGrupo) {
+      return requisitar(`${BASE}/${encodeURIComponent(idGrupo)}`, { method: "DELETE" }, fetchImpl);
     },
   };
 }

@@ -15,7 +15,7 @@ def grupo(
 ) -> GrupoPadraoPersistido:
     """Cria um grupo persistido simples para os testes simulados."""
 
-    return GrupoPadraoPersistido(identificador, codigo, nome, descricao)
+    return GrupoPadraoPersistido(identificador, nome, descricao)
 
 
 class ApiGruposPadroesTestCase(unittest.TestCase):
@@ -28,10 +28,10 @@ class ApiGruposPadroesTestCase(unittest.TestCase):
             "CRIAR_GRUPO_PADRAO": lambda nome, descricao: grupo(
                 "PG_002", nome, descricao, identificador=2
             ),
-            "EDITAR_GRUPO_PADRAO": lambda codigo, nome, descricao: grupo(
-                codigo, nome, descricao
+            "EDITAR_GRUPO_PADRAO": lambda identificador, nome, descricao: grupo(
+                nome=nome, descricao=descricao, identificador=identificador
             ),
-            "EXCLUIR_GRUPO_PADRAO": lambda codigo: grupo(codigo),
+            "EXCLUIR_GRUPO_PADRAO": lambda identificador: grupo(identificador=identificador),
         }
         configuracao.update(servicos)
         return criar_app(configuracao).test_client()
@@ -43,7 +43,8 @@ class ApiGruposPadroesTestCase(unittest.TestCase):
         corpo = resposta.get_json()
         self.assertEqual(200, resposta.status_code)
         self.assertEqual(1, corpo["total"])
-        self.assertEqual("PG_001", corpo["grupos"][0]["grupo_cod"])
+        self.assertEqual(1, corpo["grupos"][0]["id_grupo"])
+        self.assertNotIn("grupo_cod", corpo["grupos"][0])
 
     def test_cria_com_codigo_automatico(self):
         recebidos = []
@@ -58,31 +59,31 @@ class ApiGruposPadroesTestCase(unittest.TestCase):
         )
         self.assertEqual(201, resposta.status_code)
         self.assertEqual([("Colunas", "Regra")], recebidos)
-        self.assertEqual("PG_002", resposta.get_json()["grupo"]["grupo_cod"])
+        self.assertEqual(2, resposta.get_json()["grupo"]["id_grupo"])
 
     def test_edita_nome_e_descricao(self):
         recebidos = []
 
-        def editar(codigo, nome, descricao):
-            recebidos.append((codigo, nome, descricao))
-            return grupo(codigo, nome, descricao)
+        def editar(identificador, nome, descricao):
+            recebidos.append((identificador, nome, descricao))
+            return grupo(nome=nome, descricao=descricao, identificador=identificador)
 
         resposta = self._cliente(EDITAR_GRUPO_PADRAO=editar).put(
-            "/api/grupos-padroes/PG_001",
+            "/api/grupos-padroes/1",
             json={"grupo_nome": "Novo nome", "grupo_descr": "Novo texto"},
         )
         self.assertEqual(200, resposta.status_code)
         self.assertEqual(
-            [("PG_001", "Novo nome", "Novo texto")], recebidos
+            [(1, "Novo nome", "Novo texto")], recebidos
         )
 
     def test_exclui_grupo_vazio(self):
-        resposta = self._cliente().delete("/api/grupos-padroes/PG_002")
+        resposta = self._cliente().delete("/api/grupos-padroes/2")
         self.assertEqual(200, resposta.status_code)
         self.assertEqual("Grupo excluído.", resposta.get_json()["mensagem"])
 
     def test_rejeita_campos_protegidos(self):
-        for campo, valor in (("id_grupo", 9), ("grupo_cod", "PG_999")):
+        for campo, valor in (("id_grupo", 9),):
             with self.subTest(campo=campo):
                 resposta = self._cliente().post(
                     "/api/grupos-padroes",
@@ -110,10 +111,9 @@ class ApiGruposPadroesTestCase(unittest.TestCase):
                 self.assertEqual(400, resposta.status_code)
                 self.assertEqual(codigo, resposta.get_json()["erro"]["codigo"])
 
-    def test_rejeita_codigo_invalido(self):
+    def test_rejeita_identificador_invalido(self):
         resposta = self._cliente().delete("/api/grupos-padroes/pg-1")
-        self.assertEqual(400, resposta.status_code)
-        self.assertEqual("CODIGO_INVALIDO", resposta.get_json()["erro"]["codigo"])
+        self.assertEqual(405, resposta.status_code)
 
     def test_duplicidade_retorna_conflito(self):
         def duplicar(_nome, _descricao):
@@ -131,7 +131,7 @@ class ApiGruposPadroesTestCase(unittest.TestCase):
             raise ErroRepositorioGrupoPadrao("GRUPO_EM_USO", "interno")
 
         resposta = self._cliente(EXCLUIR_GRUPO_PADRAO=em_uso).delete(
-            "/api/grupos-padroes/PG_001"
+            "/api/grupos-padroes/1"
         )
         self.assertEqual(409, resposta.status_code)
         self.assertEqual("GRUPO_EM_USO", resposta.get_json()["erro"]["codigo"])
@@ -141,7 +141,7 @@ class ApiGruposPadroesTestCase(unittest.TestCase):
             raise ErroRepositorioGrupoPadrao("GRUPO_NAO_ENCONTRADO", "interno")
 
         resposta = self._cliente(EXCLUIR_GRUPO_PADRAO=ausente).delete(
-            "/api/grupos-padroes/PG_999"
+            "/api/grupos-padroes/999"
         )
         self.assertEqual(404, resposta.status_code)
         self.assertEqual(

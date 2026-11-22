@@ -21,15 +21,18 @@ class RegistroCriteriosValidacaoTestCase(unittest.TestCase):
             {item.categoria for item in definicoes},
         )
         self.assertEqual(12, sum(item.categoria == "PADRAO" for item in definicoes))
-        diagonal = next(item for item in definicoes if item.codigo == "PAD_PG_004")
+        diagonal = next(item for item in definicoes if item.codigo == "PAD_arranjos_diagonais")
         self.assertEqual("CATEGORICO", diagonal.tipo_resultado)
-        self.assertEqual("PG_004", diagonal.grupo_codigo)
-        duas_linhas = next(item for item in definicoes if item.codigo == "PAD_PD_011")
+        self.assertEqual(
+            "msen.padroes.diagonais.analisar_assinaturas_diagonais",
+            diagonal.funcao_vinculo_python,
+        )
+        duas_linhas = next(item for item in definicoes if item.codigo == "PAD_dezenas_em_duas_linhas")
         self.assertEqual("PADRAO", duas_linhas.tipo_resultado)
-        self.assertEqual("PG_007", duas_linhas.grupo_codigo)
-        linha_coluna = next(item for item in definicoes if item.codigo == "PAD_PD_010")
+        self.assertIsNone(duas_linhas.funcao_vinculo_python)
+        linha_coluna = next(item for item in definicoes if item.codigo == "PAD_dezenas_em_uma_linha_e_uma_coluna")
         self.assertEqual("PADRAO", linha_coluna.tipo_resultado)
-        self.assertEqual("PG_008", linha_coluna.grupo_codigo)
+        self.assertIsNone(linha_coluna.funcao_vinculo_python)
 
     def test_nomes_estatisticos_identificam_as_grandezas_calculadas(self):
         definicoes = criar_registro_criterios_producao().listar()

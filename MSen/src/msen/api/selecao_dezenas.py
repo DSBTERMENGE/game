@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
+from io import BytesIO
 from dataclasses import asdict
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
@@ -11,7 +12,8 @@ from time import monotonic
 from typing import Callable
 from uuid import uuid4
 
-from flask import Blueprint, current_app, jsonify, request
+from flask import Blueprint, current_app, jsonify, request, send_file
+from openpyxl import Workbook
 import psycopg
 
 from msen.config import carregar_configuracao_banco
@@ -36,12 +38,13 @@ from msen.services import (
     listar_previsoes_configuracao,
     executar_backtest,
     persistir_combinacoes_alvo,
+    persistir_combinacoes_aprovadas,
+    normalizar_combinacoes_aprovadas,
     selecionar_dezenas_para_alvo,
     aplicar_screener_selecao,
     ErroSolicitacaoScreenerSelecao,
     SolicitacaoScreenerSelecao,
 )
-from msen.services.dicionario_filtros_screener_selecao import ErroDicionarioFiltrosScreener
 from msen.services.referencias_screener_selecao import ReferenciasScreenerDesatualizadas
 
 
@@ -343,6 +346,47 @@ def persistir_jogos_no_banco(id_alvo, autorizar, confirmar_volume):
         ))
 
 
+def registrar_selecao_aprovada_no_banco(id_alvo, combinacoes):
+    with abrir_conexao(carregar_configuracao_banco()) as conexao:
+        return asdict(persistir_combinacoes_aprovadas(conexao, id_alvo, combinacoes))
+
+
+def gerar_excel_selecao_no_banco(id_alvo, combinacoes):
+    jogos = normalizar_combinacoes_aprovadas(combinacoes)
+    with abrir_conexao(carregar_configuracao_banco()) as conexao:
+        with conexao.cursor() as cursor:
+            cursor.execute(
+                "SELECT a.numero_concurso_alvo,c.nome,a.selecionado_em "
+                "FROM alvos_pesquisa_selecao a "
+                "JOIN execucoes_pesquisa_selecao e ON e.id_execucao_selecao=a.id_execucao_selecao "
+                "JOIN configuracoes_pesquisa_selecao c ON c.id_configuracao_selecao=e.id_configuracao_selecao "
+                "WHERE a.id_alvo_selecao=%s", (id_alvo,),
+            )
+            origem = cursor.fetchone()
+    if origem is None:
+        raise ErroCombinacoesSelecao("ALVO_NAO_ENCONTRADO", "O concurso-alvo não existe.")
+    concurso, configuracao, data_selecao = origem
+    arquivo = BytesIO()
+    pasta = Workbook()
+    planilha = pasta.active
+    planilha.title = "Combinações aprovadas"
+    planilha.append(("Concurso-alvo", concurso))
+    planilha.append(("Configuração", configuracao))
+    planilha.append(("Data da seleção", data_selecao.replace(tzinfo=None)))
+    planilha.append(("Quantidade de combinações", len(jogos)))
+    planilha.append(())
+    planilha.append(("Ordem", "D1", "D2", "D3", "D4", "D5", "D6"))
+    for ordem, jogo in enumerate(jogos, 1):
+        planilha.append((ordem, *jogo))
+    planilha.freeze_panes = "A7"
+    planilha.auto_filter.ref = f"A6:G{6 + len(jogos)}"
+    for coluna, largura in zip("ABCDEFG", (10, 7, 7, 7, 7, 7, 7)):
+        planilha.column_dimensions[coluna].width = largura
+    pasta.save(arquivo)
+    arquivo.seek(0)
+    return arquivo, f"selecao_concurso_{concurso}.xlsx"
+
+
 class GerenciadorBacktests:
     """Mantém somente o relatório mais recente durante a sessão do processo."""
 
@@ -470,7 +514,6 @@ def _executar_rota(funcao):
         ErroFonteBacktest,
         ErroRepositorioPesquisaSelecao,
         ErroSolicitacaoScreenerSelecao,
-        ErroDicionarioFiltrosScreener,
         ReferenciasScreenerDesatualizadas,
     ) as erro:
         status = 404 if erro.codigo.endswith("NAO_ENCONTRADA") else 400
@@ -656,13 +699,38 @@ def rota_aplicar_screener_selecao(id_alvo):
     def executar():
         dados = _corpo({
             "quantidade_maxima_jogos", "valor_unitario_centavos",
-            "limite_raridade",
         })
         solicitacao = SolicitacaoScreenerSelecao.criar(
             id_alvo=id_alvo,
             quantidade_maxima_jogos=dados.get("quantidade_maxima_jogos"),
             valor_unitario_centavos=dados.get("valor_unitario_centavos"),
-            limite_raridade=dados.get("limite_raridade"),
         )
         return jsonify(current_app.config["APLICAR_SCREENER_SELECAO"](solicitacao))
     return _executar_rota(executar)
+
+
+@selecao_dezenas_api.post("/api/selecao-dezenas/alvos/<int:id_alvo>/selecao-aprovada")
+def rota_registrar_selecao_aprovada(id_alvo):
+    def executar():
+        dados = _corpo({"combinacoes"})
+        return jsonify(current_app.config["REGISTRAR_SELECAO_APROVADA"](
+            id_alvo, dados.get("combinacoes", ())
+        )), 201
+    return _executar_rota(executar)
+
+
+@selecao_dezenas_api.post("/api/selecao-dezenas/alvos/<int:id_alvo>/selecao-aprovada/excel")
+def rota_excel_selecao_aprovada(id_alvo):
+    try:
+        dados = _corpo({"combinacoes"})
+        arquivo, nome = current_app.config["GERAR_EXCEL_SELECAO_APROVADA"](
+            id_alvo, dados.get("combinacoes", ())
+        )
+        return send_file(
+            arquivo,
+            as_attachment=True,
+            download_name=nome,
+            mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+    except (ErroApiSelecaoDezenas, ErroCombinacoesSelecao) as erro:
+        return _erro_json(erro)

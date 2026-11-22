@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal
 from hashlib import sha256
 import json
 from types import MappingProxyType
@@ -23,31 +23,6 @@ class ErroFotografia(ValueError):
     def __init__(self, codigo: str, mensagem: str) -> None:
         super().__init__(mensagem)
         self.codigo = codigo
-
-
-@dataclass(frozen=True, slots=True)
-class FrequenciaPadraoFotografada:
-    """Frequência histórica congelada de uma classe de padrão."""
-
-    padrao_cod: str
-    quantidade: int
-    percentual: Decimal
-
-
-@dataclass(frozen=True, slots=True)
-class GrupoPadroesFotografado:
-    """Política e perfil histórico usados por um grupo na execução."""
-
-    grupo_cod: str
-    limite_raridade: Decimal
-    operador: str
-    numero_ap_inicial: int
-    numero_ap_final: int
-    data_inicial: date
-    data_final: date
-    denominador: int
-    frequencias: tuple[FrequenciaPadraoFotografada, ...]
-    padroes_excludentes: tuple[str, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,7 +56,6 @@ class FotografiaConfiguracao:
     limite_combinacoes: int
     versoes_calculo: Mapping[str, int]
     familias: tuple[FamiliaFotografada, ...]
-    grupos_padroes: tuple[GrupoPadroesFotografado, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -138,86 +112,10 @@ def _canonizar(valor: object, *, caminho: str) -> ValorCanonico:
     )
 
 
-def criar_grupo_padroes_fotografado(
-    *,
-    grupo_cod: str,
-    limite_raridade: Decimal | int | str,
-    operador: str,
-    numero_ap_inicial: int,
-    numero_ap_final: int,
-    data_inicial: date,
-    data_final: date,
-    denominador: int,
-    frequencias: tuple[FrequenciaPadraoFotografada, ...],
-) -> GrupoPadroesFotografado:
-    """Valida o perfil e calcula a lista excludente uma única vez."""
-
-    codigo = _texto("grupo_cod", grupo_cod)
-    try:
-        limite = Decimal(limite_raridade)
-    except Exception as erro:
-        raise ErroFotografia("LIMITE_INVALIDO", "O limite deve ser decimal.") from erro
-    if not limite.is_finite() or not Decimal(0) <= limite <= Decimal(100):
-        raise ErroFotografia("LIMITE_INVALIDO", "O limite deve estar entre 0 e 100.")
-    if operador not in {"<", "<="}:
-        raise ErroFotografia("OPERADOR_INVALIDO", "O operador deve ser < ou <=.")
-    inicio = _inteiro_positivo("numero_ap_inicial", numero_ap_inicial)
-    fim = _inteiro_positivo("numero_ap_final", numero_ap_final)
-    total = _inteiro_positivo("denominador", denominador)
-    if inicio > fim:
-        raise ErroFotografia("INTERVALO_INVALIDO", "O concurso inicial supera o final.")
-    if isinstance(data_inicial, datetime) or not isinstance(data_inicial, date):
-        raise ErroFotografia("DATA_INVALIDA", "data_inicial deve ser date.")
-    if isinstance(data_final, datetime) or not isinstance(data_final, date):
-        raise ErroFotografia("DATA_INVALIDA", "data_final deve ser date.")
-    if data_inicial > data_final:
-        raise ErroFotografia("INTERVALO_INVALIDO", "A data inicial supera a final.")
-    if not isinstance(frequencias, tuple) or not frequencias:
-        raise ErroFotografia("FREQUENCIAS_AUSENTES", "Informe as frequências do grupo.")
-
-    vistas: set[str] = set()
-    fixas: list[FrequenciaPadraoFotografada] = []
-    for item in frequencias:
-        if not isinstance(item, FrequenciaPadraoFotografada):
-            raise TypeError("frequencias aceita somente FrequenciaPadraoFotografada.")
-        _texto("padrao_cod", item.padrao_cod)
-        if item.padrao_cod in vistas:
-            raise ErroFotografia("PADRAO_DUPLICADO", "A classe aparece mais de uma vez.")
-        vistas.add(item.padrao_cod)
-        quantidade = _inteiro_positivo("quantidade", item.quantidade, zero=True)
-        if quantidade > total:
-            raise ErroFotografia("CONTAGEM_INVALIDA", "A frequência supera o denominador.")
-        percentual = Decimal(item.percentual)
-        if not percentual.is_finite() or not Decimal(0) <= percentual <= Decimal(100):
-            raise ErroFotografia("PERCENTUAL_INVALIDO", "Percentual fora de 0 a 100.")
-        esperado = (Decimal(quantidade) * Decimal(100) / Decimal(total)).quantize(
-            Decimal("0.000001"), rounding=ROUND_HALF_UP
-        )
-        if percentual.quantize(Decimal("0.000001"), rounding=ROUND_HALF_UP) != esperado:
-            raise ErroFotografia(
-                "FREQUENCIA_DIVERGENTE", "Quantidade e percentual não reconciliam."
-            )
-        fixas.append(FrequenciaPadraoFotografada(item.padrao_cod, quantidade, percentual))
-    comparar = (lambda valor: valor < limite) if operador == "<" else (lambda valor: valor <= limite)
-    excludentes = tuple(
-        sorted(
-            item.padrao_cod
-            for item in fixas
-            if comparar(item.percentual)
-        )
-    )
-    return GrupoPadroesFotografado(
-        codigo, limite, operador, inicio, fim, data_inicial, data_final, total,
-        tuple(sorted(fixas, key=lambda item: item.padrao_cod)),
-        excludentes,
-    )
-
-
 def criar_fotografia_configuracao(
     *,
     familias: tuple[DefinicaoFamilia, ...],
     parametros_filtros: Mapping[str, Mapping[str, object]],
-    grupos_padroes: tuple[GrupoPadroesFotografado, ...],
     versoes_calculo: Mapping[str, int],
     modo: str,
     semente: int,
@@ -264,9 +162,6 @@ def criar_fotografia_configuracao(
         raise ErroFotografia("VERSAO_INVALIDA", "Versões de cálculo devem ser positivas.")
     if not isinstance(versoes, Mapping):
         raise TypeError("versoes_calculo deve produzir um mapeamento.")
-    codigos_grupos = [item.grupo_cod for item in grupos_padroes]
-    if len(codigos_grupos) != len(set(codigos_grupos)):
-        raise ErroFotografia("GRUPO_DUPLICADO", "O grupo aparece mais de uma vez.")
     if isinstance(data_fotografia, datetime) or not isinstance(data_fotografia, date):
         raise ErroFotografia(
             "DATA_FOTOGRAFIA_INVALIDA", "data_fotografia deve ser date."
@@ -279,7 +174,6 @@ def criar_fotografia_configuracao(
         _inteiro_positivo("limite_combinacoes", limite_combinacoes),
         versoes,
         familias_fixas,
-        tuple(sorted(grupos_padroes, key=lambda item: item.grupo_cod)),
     )
 
 
@@ -317,30 +211,6 @@ def _dados_fotografia(fotografia: FotografiaConfiguracao) -> dict[str, object]:
                 ],
             }
             for familia in fotografia.familias
-        ],
-        "grupos_padroes": [
-            {
-                "grupo_cod": grupo.grupo_cod,
-                "limite_raridade": format(grupo.limite_raridade, "f"),
-                "operador": grupo.operador,
-                "intervalo_historico": {
-                    "numero_ap_inicial": grupo.numero_ap_inicial,
-                    "numero_ap_final": grupo.numero_ap_final,
-                    "data_inicial": grupo.data_inicial.isoformat(),
-                    "data_final": grupo.data_final.isoformat(),
-                },
-                "denominador": grupo.denominador,
-                "frequencias": [
-                    {
-                        "padrao_cod": item.padrao_cod,
-                        "quantidade": item.quantidade,
-                        "percentual": format(item.percentual, "f"),
-                    }
-                    for item in grupo.frequencias
-                ],
-                "padroes_excludentes": list(grupo.padroes_excludentes),
-            }
-            for grupo in fotografia.grupos_padroes
         ],
     }
 

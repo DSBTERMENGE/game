@@ -31,7 +31,7 @@ class ErroAnalisePadrao(ValueError):
 class EstatisticaPadrao:
     """Reúne ocorrências, intervalos e resumo calculado de um padrão."""
 
-    padrao_cod: str
+    chave_padrao: str
     ocorrencias: tuple[int, ...]
     intervalos: tuple[int, ...]
     num_oco: int
@@ -69,14 +69,14 @@ def _media_intervalos(intervalos: Sequence[int]) -> Decimal:
 
 
 def calcular_estatistica_padrao(
-    padrao_cod: str,
+    chave_padrao: str,
     detector: DetectorPadrao,
     resultados: Iterable[ResultadoEntrada],
 ) -> EstatisticaPadrao:
     """Calcula ocorrências e intervalos históricos de um detector.
 
     Parâmetros:
-        padrao_cod: Código estável associado ao detector.
+        chave_padrao: Chave semântica associada ao detector.
         detector: Função pura que classifica as seis dezenas.
         resultados: Série histórica validada, em qualquer ordem de entrada.
 
@@ -88,8 +88,8 @@ def calcular_estatistica_padrao(
         existe intervalo; média e desvio ficam nulos. O desvio é populacional.
     """
 
-    if not isinstance(padrao_cod, str) or not padrao_cod:
-        raise ValueError("O código do padrão é obrigatório.")
+    if not isinstance(chave_padrao, str) or not chave_padrao:
+        raise ValueError("A chave do padrão é obrigatória.")
     if not callable(detector):
         raise TypeError("A estatística exige uma função detectora.")
 
@@ -115,7 +115,7 @@ def calcular_estatistica_padrao(
         desvio = None
 
     return EstatisticaPadrao(
-        padrao_cod=padrao_cod,
+        chave_padrao=chave_padrao,
         ocorrencias=ocorrencias_finais,
         intervalos=intervalos,
         num_oco=len(ocorrencias_finais),

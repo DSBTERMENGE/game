@@ -80,7 +80,7 @@ def validar_homologacao_screener(
     }
     if not codigos_padroes_selecionados.issubset(padroes_individuais):
         raise ErroHomologacaoScreener(
-            "PADRAO_NAO_HOMOLOGADO", "A seleção de raridade retornou padrão desconhecido."
+            "PADRAO_NAO_HOMOLOGADO", "A seleção de padrões retornou um padrão desconhecido."
         )
     cobertura_esperada = (
         set(esperado) - padroes_individuais

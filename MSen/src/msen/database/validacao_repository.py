@@ -31,16 +31,16 @@ class AvaliacaoValidacaoDetalhada:
     tipo_resultado: str
     assinatura_funcao: str
     estado_criterio: str
-    grupo_codigo: str | None
+    id_grupo: int | None
     grupo_nome: str | None
     referencia_conferida: bool
     valor_esperado: Decimal | None
     valor_calculado: Decimal | None
     estado_padrao_esperado: str | None
-    subgrupo_esperado_codigo: str | None
+    id_padrao_esperado: int | None
     subgrupo_esperado_nome: str | None
     estado_padrao_calculado: str | None
-    subgrupo_calculado_codigo: str | None
+    id_padrao_calculado: int | None
     subgrupo_calculado_nome: str | None
     categoria_esperada: str | None
     categoria_calculada: str | None
@@ -84,16 +84,16 @@ def _linha_para_avaliacao(linha: tuple[Any, ...]) -> AvaliacaoValidacaoDetalhada
         tipo_resultado=linha[13],
         assinatura_funcao=linha[14].strip(),
         estado_criterio=linha[15],
-        grupo_codigo=linha[16],
+        id_grupo=linha[16],
         grupo_nome=linha[17],
         referencia_conferida=linha[18],
         valor_esperado=linha[19],
         valor_calculado=linha[20],
         estado_padrao_esperado=linha[21],
-        subgrupo_esperado_codigo=linha[22],
+        id_padrao_esperado=linha[22],
         subgrupo_esperado_nome=linha[23],
         estado_padrao_calculado=linha[24],
-        subgrupo_calculado_codigo=linha[25],
+        id_padrao_calculado=linha[25],
         subgrupo_calculado_nome=linha[26],
         categoria_esperada=linha[27],
         categoria_calculada=linha[28],
@@ -111,9 +111,9 @@ COLUNAS_AVALIACAO = (
     "a.id_resultado, r.numero_ap, r.res_01, r.res_02, r.res_03, r.res_04, "
     "r.res_05, r.res_06, c.id_criterio, c.codigo, c.nome, c.categoria, "
     "c.funcao_python, c.tipo_resultado, c.assinatura_funcao, c.estado, "
-    "g.grupo_cod, g.grupo_nome, a.referencia_conferida, a.valor_esperado, "
-    "a.valor_calculado, a.estado_padrao_esperado, pe.padrao_cod, pe.padrao_nome, "
-    "a.estado_padrao_calculado, pc.padrao_cod, pc.padrao_nome, "
+    "a.id_grupo, g.grupo_nome, a.referencia_conferida, a.valor_esperado, "
+    "a.valor_calculado, a.estado_padrao_esperado, a.id_padrao_esperado, pe.padrao_nome, "
+    "a.estado_padrao_calculado, a.id_padrao_calculado, pc.padrao_nome, "
     "a.categoria_esperada, a.categoria_calculada, a.executado, a.aprovado"
 )
 

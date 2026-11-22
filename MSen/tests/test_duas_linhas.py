@@ -69,7 +69,7 @@ class TestDuasLinhas(unittest.TestCase):
 
         estatistica = calcular_estatistica_duas_linhas(historico)
 
-        self.assertEqual("PD_011", estatistica.padrao_cod)
+        self.assertEqual("dezenas_em_duas_linhas", estatistica.chave_padrao)
         self.assertEqual((1, 5), estatistica.ocorrencias)
         self.assertEqual((4,), estatistica.intervalos)
         self.assertEqual(Decimal("4.000000"), estatistica.intervalo_medio)

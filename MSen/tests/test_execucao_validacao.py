@@ -29,7 +29,7 @@ class TestVinculoDiretoCriterioPadrao(unittest.TestCase):
     def test_resolve_funcao_persistida_quando_homologada(self):
         definicao = next(
             item for item in criar_registro_criterios_producao().listar()
-            if item.codigo == "PAD_PD_001"
+            if item.codigo == "PAD_duas_dezenas_sequenciais"
         )
         self.assertIs(
             definicao.funcao,
@@ -39,7 +39,7 @@ class TestVinculoDiretoCriterioPadrao(unittest.TestCase):
     def test_rejeita_funcao_persistida_divergente(self):
         definicao = next(
             item for item in criar_registro_criterios_producao().listar()
-            if item.codigo == "PAD_PD_001"
+            if item.codigo == "PAD_duas_dezenas_sequenciais"
         )
         with self.assertRaises(ErroExecucaoValidacao) as contexto:
             _resolver_detector_criterio(

@@ -112,19 +112,42 @@
           <section id="resultado-screener-jogos" class="selecao-screener-resultado" aria-labelledby="titulo-resultado-screener" hidden>
             <header><h3 id="titulo-resultado-screener">Resultado do Screener</h3></header>
             <dl class="selecao-screener-resumo">
-              <div><dt>Universo bruto</dt><dd id="screener-total-universo">—</dd></div>
+              <div><dt>Total de combinações</dt><dd id="screener-total-universo">—</dd></div>
               <div><dt>Examinadas</dt><dd id="screener-total-examinado">—</dd></div>
-              <div><dt>Excluídas</dt><dd id="screener-total-excluido">—</dd></div>
+              <div><dt>Excluídas — Estatísticos</dt><dd id="screener-excluidos-estatisticos">—</dd></div>
+              <div><dt>Excluídas — Geométricos</dt><dd id="screener-excluidos-geometricos">—</dd></div>
+              <div><dt>Excluídas — Padrões</dt><dd id="screener-excluidos-padroes">—</dd></div>
+              <div><dt>Total excluído</dt><dd id="screener-total-excluido">—</dd></div>
               <div><dt>Aprovadas</dt><dd id="screener-total-aprovado">—</dd></div>
             </dl>
             <p id="screener-estado-lista" class="selecao-resultado"></p>
+            <div class="selecao-acoes selecao-screener-acoes">
+              <button id="botao-relatorio-detalhado-screener" type="button">Relatório detalhado</button>
+              <button id="botao-registrar-selecao" type="button" disabled>Registrar seleção</button>
+              <button id="botao-exportar-selecao" type="button" disabled>Gerar arquivo Excel</button>
+            </div>
             <div id="screener-tabela-aprovadas" class="selecao-tabela" hidden>
-              <table><thead><tr><th>Ordem</th><th>Combinação aprovada</th></tr></thead><tbody id="screener-corpo-aprovadas"></tbody></table>
+              <div id="screener-corpo-aprovadas" class="selecao-aprovadas-grade"></div>
             </div>
           </section>
         </div>
       </section>
     </main>
+
+    <dialog id="dialogo-relatorio-detalhado-screener" class="selecao-previa" aria-labelledby="titulo-relatorio-detalhado-screener">
+      <form method="dialog">
+        <header><div><p>Impacto dos filtros</p><h2 id="titulo-relatorio-detalhado-screener">Relatório detalhado do Screener</h2></div><button type="submit" value="fechar" aria-label="Fechar relatório">×</button></header>
+        <div class="selecao-previa__conteudo">
+          <div class="selecao-tabela selecao-relatorio-detalhado">
+            <table>
+              <thead><tr><th>Grupo / filtro</th><th>Entrada</th><th>Excluídas</th><th>Saldo</th></tr></thead>
+              <tbody id="corpo-relatorio-detalhado-screener"></tbody>
+            </table>
+          </div>
+        </div>
+        <footer><button type="submit" value="fechar">Fechar</button></footer>
+      </form>
+    </dialog>
 
 
     <dialog id="dialogo-confirmar-configuracao" class="selecao-previa" aria-labelledby="titulo-confirmar-configuracao">
@@ -209,6 +232,21 @@
         </div>
         <footer><button type="submit" value="cancelar">Voltar e ajustar</button><button id="botao-iniciar-screener-jogos" type="button" disabled title="Confira a configuração antes de iniciar.">Confirmar e iniciar Screener</button></footer>
       </form>
+    </dialog>
+
+    <dialog id="dialogo-progresso-screener-jogos" class="modal-andamento" aria-labelledby="titulo-progresso-screener-jogos">
+      <section class="modal-andamento__conteudo">
+        <h2 id="titulo-progresso-screener-jogos">Processando o Screener</h2>
+        <p id="progresso-screener-jogos-etapa" class="modal-andamento__etapa">Aplicando os filtros às combinações...</p>
+        <div class="modal-andamento__barra modal-andamento__barra--indeterminada" role="progressbar" aria-label="Screener em processamento">
+          <div class="modal-andamento__progresso"></div>
+        </div>
+        <div class="modal-andamento__metricas">
+          <span id="progresso-screener-jogos-total">Preparando combinações</span>
+          <span id="progresso-screener-jogos-duracao">0,0 s</span>
+        </div>
+        <p>Esta janela será fechada automaticamente quando o processamento terminar.</p>
+      </section>
     </dialog>
 
     <script type="module" src="js/selecao-dezenas.js"></script>

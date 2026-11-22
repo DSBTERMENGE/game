@@ -1,6 +1,5 @@
 """API CRUD dos grupos conceituais usados para organizar padrões."""
 
-import re
 from typing import Callable
 
 import psycopg
@@ -17,9 +16,8 @@ from msen.database import (
 
 
 grupos_padroes_api = Blueprint("grupos_padroes_api", __name__)
-FORMATO_CODIGO_GRUPO = re.compile(r"PG_[0-9]{3,}")
 CAMPOS_EDITAVEIS_GRUPO = frozenset({"grupo_nome", "grupo_descr"})
-CAMPOS_PROTEGIDOS_GRUPO = frozenset({"id_grupo", "grupo_cod"})
+CAMPOS_PROTEGIDOS_GRUPO = frozenset({"id_grupo"})
 
 
 class ErroEntradaGrupoPadrao(ValueError):
@@ -49,21 +47,21 @@ def criar_grupo_padrao_no_banco(
 
 
 def editar_grupo_padrao_no_banco(
-    codigo: str, nome: str, descricao: str
+    id_grupo: int, nome: str, descricao: str
 ) -> GrupoPadraoPersistido:
-    """Abre uma conexão curta e altera nome e descrição do grupo."""
+    """Abre uma conexão curta e altera o grupo identificado pela chave primária."""
 
     with abrir_conexao(carregar_configuracao_banco()) as conexao:
-        return RepositorioGruposPadroes(conexao).atualizar_textos(
-            codigo, nome, descricao
+        return RepositorioGruposPadroes(conexao).atualizar_textos_por_id(
+            id_grupo, nome, descricao
         )
 
 
-def excluir_grupo_padrao_no_banco(codigo: str) -> GrupoPadraoPersistido:
+def excluir_grupo_padrao_no_banco(id_grupo: int) -> GrupoPadraoPersistido:
     """Abre uma conexão curta e exclui um grupo que não possua padrões."""
 
     with abrir_conexao(carregar_configuracao_banco()) as conexao:
-        return RepositorioGruposPadroes(conexao).excluir(codigo)
+        return RepositorioGruposPadroes(conexao).excluir_por_id(id_grupo)
 
 
 def serializar_grupo_padrao(grupo: GrupoPadraoPersistido) -> dict[str, object]:
@@ -71,7 +69,6 @@ def serializar_grupo_padrao(grupo: GrupoPadraoPersistido) -> dict[str, object]:
 
     return {
         "id_grupo": grupo.id_grupo,
-        "grupo_cod": grupo.grupo_cod,
         "grupo_nome": grupo.grupo_nome,
         "grupo_descr": grupo.grupo_descr,
     }
@@ -79,14 +76,6 @@ def serializar_grupo_padrao(grupo: GrupoPadraoPersistido) -> dict[str, object]:
 
 def _erro(codigo: str, mensagem: str, status: int):
     return jsonify(erro={"codigo": codigo, "mensagem": mensagem}), status
-
-
-def _validar_codigo(codigo: str) -> str:
-    if FORMATO_CODIGO_GRUPO.fullmatch(codigo) is None:
-        raise ErroEntradaGrupoPadrao(
-            "CODIGO_INVALIDO", "O código deve seguir o formato PG_001."
-        )
-    return codigo
 
 
 def _textos_da_requisicao() -> tuple[str, str]:
@@ -99,7 +88,7 @@ def _textos_da_requisicao() -> tuple[str, str]:
     if CAMPOS_PROTEGIDOS_GRUPO.intersection(dados):
         raise ErroEntradaGrupoPadrao(
             "CAMPOS_PROTEGIDOS",
-            "Código e identificador do grupo são controlados pelo sistema.",
+            "O identificador do grupo é controlado pelo sistema.",
         )
     if set(dados).difference(CAMPOS_EDITAVEIS_GRUPO):
         raise ErroEntradaGrupoPadrao(
@@ -181,15 +170,14 @@ def criar_grupo_padrao():
     return jsonify(grupo=serializar_grupo_padrao(criado)), 201
 
 
-@grupos_padroes_api.put("/api/grupos-padroes/<codigo>")
-def editar_grupo_padrao(codigo: str):
+@grupos_padroes_api.put("/api/grupos-padroes/<int:id_grupo>")
+def editar_grupo_padrao(id_grupo: int):
     """Edita somente o nome e a descrição do grupo informado."""
 
     try:
-        codigo_valido = _validar_codigo(codigo)
         nome, descricao = _textos_da_requisicao()
         editado = current_app.config["EDITAR_GRUPO_PADRAO"](
-            codigo_valido, nome, descricao
+            id_grupo, nome, descricao
         )
     except ErroEntradaGrupoPadrao as erro:
         return _erro(erro.codigo, str(erro), 400)
@@ -202,13 +190,12 @@ def editar_grupo_padrao(codigo: str):
     return jsonify(grupo=serializar_grupo_padrao(editado))
 
 
-@grupos_padroes_api.delete("/api/grupos-padroes/<codigo>")
-def excluir_grupo_padrao(codigo: str):
+@grupos_padroes_api.delete("/api/grupos-padroes/<int:id_grupo>")
+def excluir_grupo_padrao(id_grupo: int):
     """Exclui um grupo vazio; a confirmação visual pertence ao frontend."""
 
     try:
-        codigo_valido = _validar_codigo(codigo)
-        excluido = current_app.config["EXCLUIR_GRUPO_PADRAO"](codigo_valido)
+        excluido = current_app.config["EXCLUIR_GRUPO_PADRAO"](id_grupo)
     except ErroEntradaGrupoPadrao as erro:
         return _erro(erro.codigo, str(erro), 400)
     except ErroRepositorioGrupoPadrao as erro:

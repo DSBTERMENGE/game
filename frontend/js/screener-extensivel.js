@@ -32,14 +32,14 @@ function valorOuTraco(valor) {
 
 function descricaoFiltro(filtro, familia, detalhesPadroes) {
   if (familia.codigo !== "PADROES") return `${filtro.codigo} · ${filtro.nome}`;
-  const codigoPadrao = filtro.codigo.replace(/^PAD_/, "");
+  const idPadrao = Number(filtro.codigo.replace(/^PADRAO_ID_/, ""));
   for (const grupo of detalhesPadroes.grupos) {
-    const padrao = grupo.padroes.find((item) => item.padrao_cod === codigoPadrao);
+    const padrao = grupo.padroes.find((item) => item.id_padrao === idPadrao);
     if (padrao) {
-      return `${padrao.padrao_cod} · ${padrao.padrao_nome} | ${grupo.grupo_cod} · ${grupo.grupo_nome}`;
+      return `${padrao.padrao_nome} | ${grupo.grupo_nome}`;
     }
   }
-  return `${filtro.codigo} · ${filtro.nome}`;
+  return filtro.nome;
 }
 
 function renderizarDetalhesPadroes(detalhes) {
@@ -49,7 +49,7 @@ function renderizarDetalhesPadroes(detalhes) {
     const bloco = document.createElement("details");
     bloco.className = "padrao-grupo";
     const resumo = document.createElement("summary");
-    resumo.innerHTML = `<strong>${grupo.grupo_cod} · ${grupo.grupo_nome}</strong><span>Entrada <b>${formato.format(grupo.entrada)}</b></span><span>Exclusões <b>${formato.format(grupo.exclusoes)}</b></span><span>Saldo <b>${formato.format(grupo.saldo)}</b></span>`;
+    resumo.innerHTML = `<strong>${grupo.grupo_nome}</strong><span>Entrada <b>${formato.format(grupo.entrada)}</b></span><span>Exclusões <b>${formato.format(grupo.exclusoes)}</b></span><span>Saldo <b>${formato.format(grupo.saldo)}</b></span>`;
     bloco.append(resumo);
     const rolagem = document.createElement("div");
     rolagem.className = "padrao-grupo-tabela";
@@ -59,7 +59,7 @@ function renderizarDetalhesPadroes(detalhes) {
     grupo.padroes.forEach((padrao) => {
       const linha = document.createElement("tr");
       linha.className = "padrao-aplicado";
-      celula(linha, `${padrao.padrao_cod} · ${padrao.padrao_nome}`);
+      celula(linha, padrao.padrao_nome);
       celula(linha, formato.format(padrao.avaliacoes), "numero");
       celula(linha, formato.format(padrao.exclusoes), "numero");
       celula(linha, valorOuTraco(padrao.saldo), "numero");
@@ -125,15 +125,6 @@ export function renderizarQuadroExtensivel(dados) {
       ? "Aplicação do Screener concluída e conferida."
       : "Teste do Screener concluído com 5.000 combinações; este resultado não representa a aplicação integral.",
   );
-  if (dados.comparacao) {
-    const anterior = dados.comparacao.anterior.total_aprovado;
-    const novo = dados.comparacao.novo.total_aprovado;
-    const diferenca = dados.comparacao.diferenca_aprovadas;
-    texto(
-      "#extensivel-comparacao",
-      `Mesmo conjunto de teste — resultado anterior: ${formato.format(anterior)} aprovadas; resultado atual: ${formato.format(novo)}; diferença: ${formato.format(diferenca)}. As regras e a ordem são diferentes.`,
-    );
-  }
 }
 
 const botaoExecutar = document.querySelector("#botao-executar-extensivel");
@@ -154,7 +145,7 @@ async function respostaJson(resposta) {
 
 const modalTeste = criarModalAndamento({
   titulo: "Teste do Screener",
-  descricao: "Aplicação dos filtros atuais e comparação com o resultado anterior sobre as mesmas 5.000 combinações.",
+  descricao: "Aplicação dos filtros atuais sobre as mesmas 5.000 combinações.",
   confirmarCancelamento: true,
   iniciar: async () => respostaJson(await fetch("/api/screener/execucoes", {
     method: "POST",
@@ -190,7 +181,6 @@ const modalAplicacao = criarModalAndamento({
   )),
   apresentarResultado: (dados) => {
     renderizarQuadroExtensivel(dados);
-    texto("#extensivel-comparacao", "Aplicação integral concluída; a comparação histórica pertence somente ao Teste do Screener.");
     detalhesDisponiveis = true;
     return { aprovado: true, mensagem: "Aplicação integral concluída. Os resultados estão disponíveis na página." };
   },

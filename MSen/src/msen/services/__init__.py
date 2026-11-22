@@ -13,12 +13,9 @@ from .analise_geometrica import (
     recalcular_analises_geometricas,
 )
 from .classificacao_padroes import (
-    ClassePerfilPadrao,
     ContagemClassificacao,
     ErroRecalculoClassificacao,
-    PerfilClassificacaoGrupo,
     RelatorioRecalculoClassificacao,
-    calcular_perfil_grupo_sequenciais,
     recalcular_classificacoes_grupo_sequenciais,
 )
 from .janela_historica import (
@@ -46,7 +43,6 @@ from .distribuicoes import (
     PontoCurvaNormal,
     construir_distribuicao_visual,
 )
-from .selecao_padroes import SelecaoPadroesRaros, selecionar_padroes_raros
 from .sincronizacao_validacao import (
     ExclusaoCriteriosNaoConfirmada,
     ResultadoSincronizacaoCriterios,
@@ -127,6 +123,8 @@ from .combinacoes_selecao_dezenas import (
     exportar_combinacoes_csv,
     gerar_combinacoes_seis_dezenas,
     persistir_combinacoes_alvo,
+    persistir_combinacoes_aprovadas,
+    normalizar_combinacoes_aprovadas,
 )
 from .inicializacao_screener_selecao import criar_dicionario_combinacoes
 from .entradas_motor_screener import (
@@ -137,10 +135,6 @@ from .entradas_motor_screener import (
 from .solicitacao_screener_selecao import (
     ErroSolicitacaoScreenerSelecao,
     SolicitacaoScreenerSelecao,
-)
-from .dicionario_filtros_screener_selecao import (
-    ErroDicionarioFiltrosScreener,
-    montar_dicionario_filtros,
 )
 from .aplicacao_screener_selecao import aplicar_screener_selecao
 from .configuracao_formacao_jogos import (
@@ -234,11 +228,8 @@ __all__ = [
     "calcular_e_persistir_analise_geometrica",
     "recalcular_analises_geometricas",
     "ContagemClassificacao",
-    "ClassePerfilPadrao",
     "ErroRecalculoClassificacao",
-    "PerfilClassificacaoGrupo",
     "RelatorioRecalculoClassificacao",
-    "calcular_perfil_grupo_sequenciais",
     "recalcular_classificacoes_grupo_sequenciais",
     "ErroJanelaHistorica",
     "JanelaHistorica",
@@ -257,8 +248,6 @@ __all__ = [
     "DistribuicaoVisual",
     "PontoCurvaNormal",
     "construir_distribuicao_visual",
-    "SelecaoPadroesRaros",
-    "selecionar_padroes_raros",
     "ExclusaoCriteriosNaoConfirmada",
     "ResultadoSincronizacaoCriterios",
     "sincronizar_criterios_validacao",
@@ -319,14 +308,14 @@ __all__ = [
     "exportar_combinacoes_csv",
     "gerar_combinacoes_seis_dezenas",
     "persistir_combinacoes_alvo",
+    "persistir_combinacoes_aprovadas",
+    "normalizar_combinacoes_aprovadas",
     "criar_dicionario_combinacoes",
     "adaptar_aplicacao_integral",
     "adaptar_selecao_dezenas",
     "adaptar_teste_5000",
     "ErroSolicitacaoScreenerSelecao",
     "SolicitacaoScreenerSelecao",
-    "ErroDicionarioFiltrosScreener",
-    "montar_dicionario_filtros",
     "aplicar_screener_selecao",
     "ConfiguracaoFormacaoJogos",
     "ErroConfiguracaoFormacaoJogos",

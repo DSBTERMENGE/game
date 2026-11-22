@@ -1,7 +1,6 @@
 """API CRUD do cadastro de padrões, com estatísticas protegidas."""
 
 from decimal import Decimal
-import re
 from typing import Callable
 
 import psycopg
@@ -19,15 +18,11 @@ from msen.padroes import ErroResolucaoDetector, resolver_funcao_detectora
 
 
 padroes_api = Blueprint("padroes_api", __name__)
-FORMATO_CODIGO = re.compile(r"PD_[0-9]{3,}")
-FORMATO_CODIGO_GRUPO = re.compile(r"PG_[0-9]{3,}")
-CAMPOS_EDITAVEIS = frozenset({"padrao_nome", "padrao_descr", "grupo_cod"})
+CAMPOS_EDITAVEIS = frozenset({"padrao_nome", "padrao_descr", "id_grupo"})
 CAMPOS_PROTEGIDOS = frozenset(
     {
         "id_padrao",
-        "id_grupo",
         "grupo_nome",
-        "padrao_cod",
         "funcao_detectora",
         "num_oco",
         "intervalo_medio",
@@ -47,39 +42,40 @@ class ErroEntradaPadrao(ValueError):
 
 
 def listar_padroes_do_banco(
-    grupo_cod: str | None = None,
+    id_grupo: int | None = None,
 ) -> tuple[PadraoPersistido, ...]:
     """Abre uma conexão curta e lista padrões, filtrando o grupo se informado."""
 
     with abrir_conexao(carregar_configuracao_banco()) as conexao:
-        return RepositorioPadroes(conexao).listar(grupo_cod)
+        repositorio = RepositorioPadroes(conexao)
+        return repositorio.listar() if id_grupo is None else repositorio.listar_por_grupo_id(id_grupo)
 
 
 def criar_padrao_no_banco(
-    nome: str, descricao: str, grupo_cod: str
+    nome: str, descricao: str, id_grupo: int
 ) -> PadraoPersistido:
     """Abre uma conexão curta e cria um padrão com código automático."""
 
     with abrir_conexao(carregar_configuracao_banco()) as conexao:
-        return RepositorioPadroes(conexao).criar(nome, descricao, grupo_cod)
+        return RepositorioPadroes(conexao).criar_por_grupo_id(nome, descricao, id_grupo)
 
 
 def editar_padrao_no_banco(
-    codigo: str, nome: str, descricao: str, grupo_cod: str
+    id_padrao: int, nome: str, descricao: str, id_grupo: int
 ) -> PadraoPersistido:
     """Abre uma conexão curta e altera grupo, nome e descrição do padrão."""
 
     with abrir_conexao(carregar_configuracao_banco()) as conexao:
-        return RepositorioPadroes(conexao).atualizar_textos(
-            codigo, nome, descricao, grupo_cod
+        return RepositorioPadroes(conexao).atualizar_textos_por_id(
+            id_padrao, nome, descricao, id_grupo
         )
 
 
-def excluir_padrao_no_banco(codigo: str) -> PadraoPersistido:
+def excluir_padrao_no_banco(id_padrao: int) -> PadraoPersistido:
     """Abre uma conexão curta e exclui o padrão sem reutilizar seu código."""
 
     with abrir_conexao(carregar_configuracao_banco()) as conexao:
-        return RepositorioPadroes(conexao).excluir(codigo)
+        return RepositorioPadroes(conexao).excluir_por_id(id_padrao)
 
 
 def atualizar_funcao_detectora_no_banco(
@@ -108,9 +104,7 @@ def serializar_padrao(padrao: PadraoPersistido) -> dict[str, object]:
     return {
         "id_padrao": padrao.id_padrao,
         "id_grupo": padrao.id_grupo,
-        "grupo_cod": padrao.grupo_cod,
         "grupo_nome": padrao.grupo_nome,
-        "padrao_cod": padrao.padrao_cod,
         "padrao_nome": padrao.padrao_nome,
         "padrao_descr": padrao.padrao_descr,
         "funcao_detectora": padrao.funcao_detectora,
@@ -125,23 +119,7 @@ def _erro(codigo: str, mensagem: str, status: int):
     return jsonify(erro={"codigo": codigo, "mensagem": mensagem}), status
 
 
-def _validar_codigo(codigo: str) -> str:
-    if FORMATO_CODIGO.fullmatch(codigo) is None:
-        raise ErroEntradaPadrao(
-            "CODIGO_INVALIDO", "O código deve seguir o formato PD_001."
-        )
-    return codigo
-
-
-def _validar_codigo_grupo(codigo: str) -> str:
-    if FORMATO_CODIGO_GRUPO.fullmatch(codigo) is None:
-        raise ErroEntradaPadrao(
-            "GRUPO_INVALIDO", "O grupo deve seguir o formato PG_001."
-        )
-    return codigo
-
-
-def _dados_da_requisicao() -> tuple[str, str, str]:
+def _dados_da_requisicao() -> tuple[str, str, int]:
     dados = request.get_json(silent=True)
     if not isinstance(dados, dict):
         raise ErroEntradaPadrao("JSON_INVALIDO", "O corpo deve ser um objeto JSON.")
@@ -160,7 +138,7 @@ def _dados_da_requisicao() -> tuple[str, str, str]:
 
     nome = dados.get("padrao_nome")
     descricao = dados.get("padrao_descr")
-    grupo_cod = dados.get("grupo_cod")
+    id_grupo = dados.get("id_grupo")
     if not isinstance(nome, str) or not nome.strip():
         raise ErroEntradaPadrao(
             "NOME_INVALIDO", "O nome do padrão deve ser preenchido."
@@ -178,11 +156,11 @@ def _dados_da_requisicao() -> tuple[str, str, str]:
             "DESCRICAO_INVALIDA",
             "A descrição do padrão aceita no máximo 4.000 caracteres.",
         )
-    if not isinstance(grupo_cod, str):
+    if isinstance(id_grupo, bool) or not isinstance(id_grupo, int) or id_grupo <= 0:
         raise ErroEntradaPadrao(
             "GRUPO_INVALIDO", "O grupo do padrão deve ser informado."
         )
-    return nome.strip(), descricao.strip(), _validar_codigo_grupo(grupo_cod)
+    return nome.strip(), descricao.strip(), id_grupo
 
 
 def _funcao_da_requisicao() -> str | None:
@@ -222,13 +200,19 @@ def listar_padroes():
     """Lista cadastro, estatísticas e disponibilidade dos detectores."""
 
     try:
-        grupo_cod = request.args.get("grupo_cod")
-        if grupo_cod is not None:
-            grupo_cod = _validar_codigo_grupo(grupo_cod)
+        id_grupo_texto = request.args.get("id_grupo")
+        id_grupo = None
+        if id_grupo_texto is not None:
+            try:
+                id_grupo = int(id_grupo_texto)
+            except ValueError:
+                raise ErroEntradaPadrao("GRUPO_INVALIDO", "id_grupo deve ser inteiro positivo.") from None
+            if id_grupo <= 0:
+                raise ErroEntradaPadrao("GRUPO_INVALIDO", "id_grupo deve ser inteiro positivo.")
         servico: Callable[..., tuple[PadraoPersistido, ...]] = current_app.config[
             "LISTAR_PADROES"
         ]
-        itens = servico() if grupo_cod is None else servico(grupo_cod)
+        itens = servico() if id_grupo is None else servico(id_grupo)
     except ErroEntradaPadrao as erro:
         return _erro(erro.codigo, str(erro), 400)
     except (
@@ -249,9 +233,9 @@ def criar_padrao():
     """Cria um cadastro textual com código automático e estatísticas nulas."""
 
     try:
-        nome, descricao, grupo_cod = _dados_da_requisicao()
+        nome, descricao, id_grupo = _dados_da_requisicao()
         servico = current_app.config["CRIAR_PADRAO"]
-        criado = servico(nome, descricao, grupo_cod)
+        criado = servico(nome, descricao, id_grupo)
     except ErroEntradaPadrao as erro:
         return _erro(erro.codigo, str(erro), 400)
     except ErroRepositorioPadrao as erro:
@@ -263,15 +247,14 @@ def criar_padrao():
     return jsonify(padrao=serializar_padrao(criado)), 201
 
 
-@padroes_api.put("/api/padroes/<codigo>")
-def editar_padrao(codigo: str):
+@padroes_api.put("/api/padroes/<int:id_padrao>")
+def editar_padrao(id_padrao: int):
     """Edita grupo, nome e descrição do código informado."""
 
     try:
-        codigo_valido = _validar_codigo(codigo)
-        nome, descricao, grupo_cod = _dados_da_requisicao()
+        nome, descricao, id_grupo = _dados_da_requisicao()
         servico = current_app.config["EDITAR_PADRAO"]
-        editado = servico(codigo_valido, nome, descricao, grupo_cod)
+        editado = servico(id_padrao, nome, descricao, id_grupo)
     except ErroEntradaPadrao as erro:
         return _erro(erro.codigo, str(erro), 400)
     except ErroRepositorioPadrao as erro:
@@ -283,14 +266,13 @@ def editar_padrao(codigo: str):
     return jsonify(padrao=serializar_padrao(editado))
 
 
-@padroes_api.delete("/api/padroes/<codigo>")
-def excluir_padrao(codigo: str):
+@padroes_api.delete("/api/padroes/<int:id_padrao>")
+def excluir_padrao(id_padrao: int):
     """Exclui o padrão indicado; a confirmação visual pertence ao frontend."""
 
     try:
-        codigo_valido = _validar_codigo(codigo)
         servico = current_app.config["EXCLUIR_PADRAO"]
-        excluido = servico(codigo_valido)
+        excluido = servico(id_padrao)
     except ErroEntradaPadrao as erro:
         return _erro(erro.codigo, str(erro), 400)
     except ErroRepositorioPadrao as erro:

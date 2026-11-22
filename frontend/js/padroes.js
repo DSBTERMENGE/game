@@ -31,15 +31,15 @@ async function iniciar() {
       campos,
       colunas: [{ campo: "titulo", rotulo: "Nome do padrão" }],
       filtros: [{
-        nome: "grupo_cod", rotulo: "Grupo", obrigatorio: true,
+        nome: "id_grupo", rotulo: "Grupo", obrigatorio: true,
         rotuloVazio: "Selecione um Grupo",
-        opcoes: grupos.map((grupo) => ({ valor: grupo.grupo_cod, rotulo: grupo.grupo_nome })),
+        opcoes: grupos.map((grupo) => ({ valor: grupo.id_grupo, rotulo: grupo.grupo_nome })),
       }],
       api: criarApiPadroes(),
       usarOrdenacao: false,
       usarExclusao: true,
       layout: "selecao",
-      obterIdentificador: (registro) => registro.padrao_cod,
+      obterIdentificador: (registro) => registro.id_padrao,
     });
   } catch (_erro) {
     raiz.innerHTML = '<p class="padroes-erro" role="alert">Não foi possível carregar os Grupos. Atualize a página e tente novamente.</p>';

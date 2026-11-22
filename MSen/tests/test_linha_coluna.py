@@ -12,7 +12,7 @@ class LinhaColunaTestCase(unittest.TestCase):
 
         self.assertIs(
             detectar_dezenas_em_uma_linha_e_uma_coluna,
-            registro.obter("PD_010"),
+            registro.obter("dezenas_em_uma_linha_e_uma_coluna"),
         )
 
     def test_detecta_com_intersecao_ocupada(self):

@@ -1,7 +1,6 @@
 """Contrato do disparo do Screener pela página Seleção de dezenas."""
 
 from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation
 
 
 class ErroSolicitacaoScreenerSelecao(ValueError):
@@ -21,7 +20,6 @@ class SolicitacaoScreenerSelecao:
     id_alvo: int
     quantidade_maxima_jogos: int
     valor_unitario_centavos: int
-    limite_raridade: Decimal
 
     @classmethod
     def criar(
@@ -30,7 +28,6 @@ class SolicitacaoScreenerSelecao:
         id_alvo: object,
         quantidade_maxima_jogos: object,
         valor_unitario_centavos: object,
-        limite_raridade: object,
     ) -> "SolicitacaoScreenerSelecao":
         if type(id_alvo) is not int or id_alvo <= 0:
             raise ErroSolicitacaoScreenerSelecao("id_alvo deve ser inteiro positivo.")
@@ -45,19 +42,8 @@ class SolicitacaoScreenerSelecao:
             raise ErroSolicitacaoScreenerSelecao(
                 "valor_unitario_centavos deve ser inteiro positivo."
             )
-        try:
-            limite = Decimal(str(limite_raridade))
-        except (InvalidOperation, ValueError):
-            raise ErroSolicitacaoScreenerSelecao(
-                "limite_raridade deve ser numérico."
-            ) from None
-        if not limite.is_finite() or not Decimal("0") <= limite <= Decimal("100"):
-            raise ErroSolicitacaoScreenerSelecao(
-                "limite_raridade deve ficar entre 0 e 100."
-            )
         return cls(
             id_alvo=id_alvo,
             quantidade_maxima_jogos=quantidade_maxima_jogos,
             valor_unitario_centavos=valor_unitario_centavos,
-            limite_raridade=limite,
         )

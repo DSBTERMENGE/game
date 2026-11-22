@@ -39,7 +39,6 @@ def _plano() -> PlanoScreenerFormacao:
     fotografia = criar_fotografia_configuracao(
         familias=familias,
         parametros_filtros={"F_1": {"regra": 1}, "F_2": {"regra": 2}},
-        grupos_padroes=(),
         versoes_calculo={"teste": 1},
         modo="formacao_jogos",
         semente=0,
