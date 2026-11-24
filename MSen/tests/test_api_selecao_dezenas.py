@@ -41,6 +41,7 @@ class ApiSelecaoDezenasTestCase(unittest.TestCase):
         self.previsoes = []
         self.persistencias = []
         self.disparos_screener = []
+        self.disparos_estudo = []
         self.selecoes_aprovadas = []
         self.previas_backtest = []
         self.gerenciador_backtest = GerenciadorBacktests(
@@ -118,6 +119,13 @@ class ApiSelecaoDezenasTestCase(unittest.TestCase):
             ),
             "APLICAR_SCREENER_SELECAO": lambda solicitacao: (
                 self.disparos_screener.append(solicitacao) or {
+                    "total_recebido": 7, "total_aprovado": 2,
+                    "total_excluido": 5, "combinacoes_aprovadas": [],
+                    "exclusoes": [],
+                }
+            ),
+            "APLICAR_SCREENER_ESTUDO": lambda dezenas, quantidade, valor: (
+                self.disparos_estudo.append((dezenas, quantidade, valor)) or {
                     "total_recebido": 7, "total_aprovado": 2,
                     "total_excluido": 5, "combinacoes_aprovadas": [],
                     "exclusoes": [],
@@ -420,6 +428,31 @@ class ApiSelecaoDezenasTestCase(unittest.TestCase):
         )
         self.assertEqual(400, resposta.status_code)
         self.assertEqual([], self.disparos_screener)
+
+    def test_dispara_screener_para_estudo_sem_registrar_previsao(self) -> None:
+        resposta = self.cliente.post(
+            "/api/selecao-dezenas/estudos/screener",
+            json={
+                "dezenas": [1, 2, 3, 4, 5, 6, 7],
+                "quantidade_maxima_jogos": 120,
+                "valor_unitario_centavos": 500,
+            },
+        )
+        self.assertEqual(200, resposta.status_code)
+        self.assertEqual(2, resposta.json["total_aprovado"])
+        self.assertEqual(((1, 2, 3, 4, 5, 6, 7), 120, 500), self.disparos_estudo[0])
+
+    def test_rejeita_estudo_sem_seis_dezenas(self) -> None:
+        resposta = self.cliente.post(
+            "/api/selecao-dezenas/estudos/screener",
+            json={
+                "dezenas": [1, 2, 3, 4, 5],
+                "quantidade_maxima_jogos": 10,
+                "valor_unitario_centavos": 500,
+            },
+        )
+        self.assertEqual(400, resposta.status_code)
+        self.assertEqual([], self.disparos_estudo)
 
     def test_rejeita_limite_de_raridade_obsoleto(self) -> None:
         resposta = self.cliente.post(

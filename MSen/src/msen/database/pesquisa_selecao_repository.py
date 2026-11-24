@@ -257,7 +257,9 @@ class RepositorioPesquisaSelecao:
         try:
             with self._conexao.transaction():
                 with self._conexao.cursor() as cursor:
-                    self._impedir_configuracao_utilizada(cursor, id_configuracao_selecao)
+                    self._impedir_alteracao_configuracao_finalizada(
+                        cursor, id_configuracao_selecao, configuracao
+                    )
                     cursor.execute(
                         "UPDATE configuracoes_pesquisa_selecao SET "
                         "nome=%s,fator_k=%s,fator_j=%s,observacao=%s,"
@@ -290,7 +292,17 @@ class RepositorioPesquisaSelecao:
         try:
             with self._conexao.transaction():
                 with self._conexao.cursor() as cursor:
-                    self._impedir_configuracao_utilizada(cursor, id_configuracao_selecao)
+                    self._bloquear_alvos_configuracao(cursor, id_configuracao_selecao)
+                    if self._configuracao_possui_saida_final(cursor, id_configuracao_selecao):
+                        raise ErroRepositorioPesquisaSelecao(
+                            "CONFIGURACAO_EM_USO",
+                            "Esta configuração possui combinações salvas ou exportadas e não pode ser excluída.",
+                        )
+                    cursor.execute(
+                        "DELETE FROM execucoes_pesquisa_selecao "
+                        "WHERE id_configuracao_selecao=%s",
+                        (id_configuracao_selecao,),
+                    )
                     cursor.execute(
                         "DELETE FROM configuracoes_pesquisa_selecao "
                         "WHERE id_configuracao_selecao=%s AND estado='DISPONIVEL' "
@@ -316,16 +328,59 @@ class RepositorioPesquisaSelecao:
             raise ValueError("id_configuracao_selecao deve ser inteiro positivo.")
 
     @staticmethod
-    def _impedir_configuracao_utilizada(cursor, identificador: int) -> None:
+    def _bloquear_alvos_configuracao(cursor, identificador: int) -> None:
         cursor.execute(
-            "SELECT 1 FROM execucoes_pesquisa_selecao "
-            "WHERE id_configuracao_selecao=%s LIMIT 1",
+            "SELECT a.id_alvo_selecao FROM execucoes_pesquisa_selecao e "
+            "JOIN alvos_pesquisa_selecao a "
+            "ON a.id_execucao_selecao=e.id_execucao_selecao "
+            "WHERE e.id_configuracao_selecao=%s FOR UPDATE OF a",
             (identificador,),
         )
-        if cursor.fetchone() is not None:
+        cursor.fetchall()
+
+    @staticmethod
+    def _configuracao_possui_saida_final(cursor, identificador: int) -> bool:
+        cursor.execute(
+            "SELECT EXISTS ("
+            "SELECT 1 FROM execucoes_pesquisa_selecao e "
+            "JOIN alvos_pesquisa_selecao a ON a.id_execucao_selecao=e.id_execucao_selecao "
+            "JOIN lotes_jogos_selecao l ON l.id_alvo_selecao=a.id_alvo_selecao "
+            "WHERE e.id_configuracao_selecao=%s AND l.estado='CONCLUIDO') "
+            "OR EXISTS ("
+            "SELECT 1 FROM execucoes_pesquisa_selecao e "
+            "JOIN alvos_pesquisa_selecao a ON a.id_execucao_selecao=e.id_execucao_selecao "
+            "JOIN exportacoes_selecao_combinacoes x ON x.id_alvo_selecao=a.id_alvo_selecao "
+            "WHERE e.id_configuracao_selecao=%s)",
+            (identificador, identificador),
+        )
+        return bool(cursor.fetchone()[0])
+
+    @classmethod
+    def _impedir_alteracao_configuracao_finalizada(
+        cls, cursor, identificador: int, configuracao: ConfiguracaoSelecaoDezenas
+    ) -> None:
+        cls._bloquear_alvos_configuracao(cursor, identificador)
+        if not cls._configuracao_possui_saida_final(cursor, identificador):
+            return
+        cursor.execute(
+            "SELECT fator_k,fator_j,assinatura_sha256 "
+            "FROM configuracoes_pesquisa_selecao "
+            "WHERE id_configuracao_selecao=%s FOR UPDATE",
+            (identificador,),
+        )
+        atual = cursor.fetchone()
+        if atual is None:
+            raise ErroRepositorioPesquisaSelecao(
+                "CONFIGURACAO_NAO_ENCONTRADA",
+                "A configuração da pesquisa não foi encontrada.",
+            )
+        if (atual[0], atual[1], atual[2]) != (
+            configuracao.fator_k, configuracao.fator_j,
+            configuracao.assinatura_sha256,
+        ):
             raise ErroRepositorioPesquisaSelecao(
                 "CONFIGURACAO_EM_USO",
-                "Esta configuração já foi utilizada e não pode ser alterada ou excluída.",
+                "Esta configuração possui combinações salvas ou exportadas; seus fatores não podem ser alterados.",
             )
     def listar_configuracoes(self) -> tuple[ConfiguracaoSelecaoPersistida, ...]:
         try:

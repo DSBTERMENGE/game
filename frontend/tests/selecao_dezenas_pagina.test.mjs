@@ -42,7 +42,7 @@ test("javascript usa os endpoints da API e prepara jogos sem gravação", () => 
   assert.match(javascript, /NOME_CONFIGURACAO_EXISTENTE/);
   assert.doesNotMatch(javascript, /const rotulo = `\$\{item\.id_configuracao_selecao\}/);
   assert.match(html, /Cancelar — não registrar/);
-  assert.match(html, /Confirmar e registrar seleção/);
+  assert.match(html, /Confirmar e tornar ativa/);
   assert.doesNotMatch(html, /Executar e gravar backtest/);
   assert.doesNotMatch(html, /Confirmar e gravar backtest/);
   assert.match(html, /Selecione uma configuração/);
@@ -52,7 +52,7 @@ test("javascript usa os endpoints da API e prepara jogos sem gravação", () => 
   assert.match(graficos, /concurso \+= 100/);
   assert.match(graficos, /nivel\.premiado \? "premiado" : "sem-premio"/);
   assert.match(javascript, /Operação cancelada\. Nenhum dado foi gravado/);
-  assert.match(html, /Formação de jogos com as dezenas registradas/);
+  assert.match(html, /Formação de jogos com as dezenas selecionadas/);
   assert.match(html, /id="jogos-quantidade-solicitada"/);
   assert.match(html, /id="jogos-valor-unitario"/);
   assert.match(html, /id="jogos-valor-previsto"/);

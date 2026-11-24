@@ -71,13 +71,10 @@ def persistir_combinacoes_aprovadas(
 ) -> RelatorioPersistenciaCombinacoes:
     """Registra atomicamente somente os jogos aprovados pelo Screener."""
     jogos = normalizar_combinacoes_aprovadas(combinacoes)
-    dezenas_alvo = set(_dezenas_retornadas_do_alvo(conexao, id_alvo_selecao))
-    if any(not set(jogo).issubset(dezenas_alvo) for jogo in jogos):
-        raise ErroCombinacoesSelecao(
-            "COMBINACAO_FORA_DO_ALVO",
-            "Uma combinação possui dezena que não pertence ao concurso-alvo.",
-        )
     with conexao.transaction():
+        dezenas_alvo = validar_combinacoes_alvo_ativo(
+            conexao, id_alvo_selecao, jogos
+        )
         with conexao.cursor() as cursor:
             cursor.execute(
                 "INSERT INTO lotes_jogos_selecao "
@@ -97,6 +94,43 @@ def persistir_combinacoes_aprovadas(
                 "concluido_em=CURRENT_TIMESTAMP WHERE id_lote_jogos=%s", (id_lote,),
             )
     return RelatorioPersistenciaCombinacoes(id_lote, id_alvo_selecao, len(jogos))
+
+
+def validar_combinacoes_alvo_ativo(
+    conexao: psycopg.Connection,
+    id_alvo_selecao: int,
+    combinacoes: Iterable[Iterable[int]],
+) -> set[int]:
+    """Confirma que os jogos vieram da seleção atualmente ativa."""
+    if type(id_alvo_selecao) is not int or id_alvo_selecao <= 0:
+        raise ErroCombinacoesSelecao(
+            "ALVO_INVALIDO", "O registro de dezenas informado é inválido."
+        )
+    jogos = normalizar_combinacoes_aprovadas(combinacoes)
+    with conexao.cursor() as cursor:
+        cursor.execute(
+            "SELECT registro_ativo FROM alvos_pesquisa_selecao "
+            "WHERE id_alvo_selecao=%s FOR SHARE",
+            (id_alvo_selecao,),
+        )
+        alvo = cursor.fetchone()
+    if alvo is None:
+        raise ErroCombinacoesSelecao(
+            "ALVO_NAO_ENCONTRADO", "O registro de dezenas não existe."
+        )
+    if not alvo[0]:
+        raise ErroCombinacoesSelecao(
+            "SELECAO_NAO_ATIVA",
+            "As combinações pertencem a um estudo ou a uma seleção substituída. "
+            "Registre primeiro essas dezenas como seleção ativa do concurso.",
+        )
+    dezenas_alvo = set(_dezenas_retornadas_do_alvo(conexao, id_alvo_selecao))
+    if any(not set(jogo).issubset(dezenas_alvo) for jogo in jogos):
+        raise ErroCombinacoesSelecao(
+            "COMBINACAO_FORA_DO_ALVO",
+            "Uma combinação não pertence à seleção ativa de dezenas.",
+        )
+    return dezenas_alvo
 
 
 def _normalizar_dezenas(dezenas: Iterable[int]) -> tuple[int, ...]:

@@ -36,6 +36,31 @@ def aplicar_screener_selecao(
         raise TypeError("A aplicação exige SolicitacaoScreenerSelecao.")
     verificar_referencias()
     dezenas = carregar_dezenas(solicitacao.id_alvo)
+    return aplicar_screener_estudo(
+        dezenas,
+        solicitacao.quantidade_maxima_jogos,
+        verificar_referencias=lambda: {},
+        montar_plano=montar_plano,
+        executar=executar,
+        adaptar_combinacoes=adaptar_combinacoes,
+    )
+
+
+def aplicar_screener_estudo(
+    dezenas: tuple[int, ...],
+    quantidade_maxima_jogos: int,
+    *,
+    verificar_referencias: Callable[[], dict[str, object]] = verificar_referencias_atualizadas,
+    montar_plano: Callable[[], object] | None = None,
+    executar: Callable[..., object] = executar_funil_extensivel,
+    adaptar_combinacoes: Callable[..., object] = adaptar_selecao_dezenas,
+) -> dict[str, object]:
+    """Executa o Screener sobre um estudo ainda não registrado."""
+    if type(quantidade_maxima_jogos) is not int or not 1 <= quantidade_maxima_jogos <= 50_063_860:
+        raise ValueError("quantidade_maxima_jogos deve ficar entre 1 e 50.063.860.")
+    if not isinstance(dezenas, tuple):
+        dezenas = tuple(dezenas)
+    verificar_referencias()
     combinacoes = adaptar_combinacoes(dezenas)
     if montar_plano is None:
         # Importação tardia evita ciclo durante a criação da aplicação Flask.
@@ -45,11 +70,11 @@ def aplicar_screener_selecao(
     relatorio = executar(
         combinacoes,
         plano.familias,
-        limite_aprovadas=solicitacao.quantidade_maxima_jogos,
+        limite_aprovadas=quantidade_maxima_jogos,
     )
     interrompido = (
         relatorio.total_inicial < combinacoes.total_combinacoes
-        and relatorio.total_aprovado >= solicitacao.quantidade_maxima_jogos
+        and relatorio.total_aprovado >= quantidade_maxima_jogos
     )
     exclusoes_por_familia = {
         familia.codigo_familia: familia.exclusoes

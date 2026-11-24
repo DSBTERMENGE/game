@@ -61,6 +61,7 @@ from .selecao_dezenas import (
     salvar_configuracao_no_banco,
     selecao_dezenas_api,
 )
+from msen.services import aplicar_screener_estudo as executar_screener_estudo
 from .gestao_desenvolvimento import (
     arquivar_no_banco as arquivar_gestao_desenvolvimento_no_banco,
     atualizar_no_banco as atualizar_gestao_desenvolvimento_no_banco,
@@ -130,6 +131,9 @@ def criar_app(configuracao: Mapping[str, Any] | None = None) -> Flask:
         PREVIA_JOGOS_SELECAO=previa_jogos_no_banco,
         PERSISTIR_JOGOS_SELECAO=persistir_jogos_no_banco,
         APLICAR_SCREENER_SELECAO=aplicar_screener_selecao,
+        APLICAR_SCREENER_ESTUDO=lambda dezenas, quantidade, _valor: (
+            executar_screener_estudo(dezenas, quantidade)
+        ),
         REGISTRAR_SELECAO_APROVADA=registrar_selecao_aprovada_no_banco,
         GERAR_EXCEL_SELECAO_APROVADA=gerar_excel_selecao_no_banco,
         LISTAR_GESTAO_DESENVOLVIMENTO=listar_gestao_desenvolvimento_no_banco,

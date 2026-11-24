@@ -1,11 +1,29 @@
 from decimal import Decimal
+from inspect import getsource
 import unittest
 
 from msen.database.pesquisa_selecao_repository import (
     AvaliacaoDezenaPesquisaEntrada,
+    ErroRepositorioPesquisaSelecao,
+    RepositorioPesquisaSelecao,
     _quantidade_combinacoes,
     _validar_avaliacoes,
 )
+from msen.services import ConfiguracaoSelecaoDezenas
+
+
+class _CursorUsoFinal:
+    def __init__(self, possui_saida, atual=None):
+        self.possui_saida = possui_saida
+        self.atual = atual
+        self.consulta = ""
+
+    def execute(self, consulta, _parametros): self.consulta = consulta
+    def fetchall(self): return ()
+    def fetchone(self):
+        if "SELECT EXISTS" in self.consulta:
+            return (self.possui_saida,)
+        return self.atual
 
 
 def avaliacao_sem_base(dezena: int) -> AvaliacaoDezenaPesquisaEntrada:
@@ -31,6 +49,42 @@ def avaliacao_sem_base(dezena: int) -> AvaliacaoDezenaPesquisaEntrada:
 
 
 class RepositorioPesquisaSelecaoTest(unittest.TestCase):
+    def test_estudo_nao_bloqueia_e_saida_final_protege_fatores(self) -> None:
+        original = ConfiguracaoSelecaoDezenas(
+            nome="ignorado", fator_k=Decimal("0.4"), fator_j=Decimal("0")
+        )
+        RepositorioPesquisaSelecao._impedir_alteracao_configuracao_finalizada(
+            _CursorUsoFinal(False), 3, original
+        )
+        cursor = _CursorUsoFinal(
+            True, (original.fator_k, original.fator_j, original.assinatura_sha256)
+        )
+        RepositorioPesquisaSelecao._impedir_alteracao_configuracao_finalizada(
+            cursor, 3, ConfiguracaoSelecaoDezenas(
+                nome="ignorado", fator_k=Decimal("0.4"), fator_j=Decimal("0"),
+                observacao="Observação ainda editável",
+            )
+        )
+        with self.assertRaises(ErroRepositorioPesquisaSelecao) as contexto:
+            RepositorioPesquisaSelecao._impedir_alteracao_configuracao_finalizada(
+                _CursorUsoFinal(
+                    True,
+                    (original.fator_k, original.fator_j, original.assinatura_sha256),
+                ),
+                3,
+                ConfiguracaoSelecaoDezenas(
+                    nome="ignorado", fator_k=Decimal("0.5"), fator_j=Decimal("0")
+                ),
+            )
+        self.assertEqual("CONFIGURACAO_EM_USO", contexto.exception.codigo)
+
+    def test_exclusao_remove_estudos_antes_da_configuracao(self) -> None:
+        fonte = getsource(RepositorioPesquisaSelecao.excluir_configuracao)
+        self.assertLess(
+            fonte.index("DELETE FROM execucoes_pesquisa_selecao"),
+            fonte.index("DELETE FROM configuracoes_pesquisa_selecao"),
+        )
+
     def test_exige_exatamente_uma_avaliacao_para_cada_dezena(self) -> None:
         avaliacoes = tuple(avaliacao_sem_base(dezena) for dezena in range(1, 61))
         self.assertEqual(_validar_avaliacoes(avaliacoes), avaliacoes)

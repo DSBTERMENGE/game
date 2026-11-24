@@ -6,10 +6,48 @@ from msen.services import (
     calcular_previa_combinacoes,
     exportar_combinacoes_csv,
     gerar_combinacoes_seis_dezenas,
+    validar_combinacoes_alvo_ativo,
 )
 
 
+class _CursorAlvo:
+    def __init__(self, ativo=True, dezenas=range(1, 8)):
+        self.ativo = ativo
+        self.dezenas = tuple(dezenas)
+        self.consulta = ""
+
+    def __enter__(self): return self
+    def __exit__(self, *_): return False
+    def execute(self, consulta, _parametros): self.consulta = consulta
+    def fetchone(self):
+        return (self.ativo,) if "registro_ativo" in self.consulta else None
+    def fetchall(self): return tuple((dezena,) for dezena in self.dezenas)
+
+
+class _ConexaoAlvo:
+    def __init__(self, ativo=True, dezenas=range(1, 8)):
+        self.ativo = ativo
+        self.dezenas = dezenas
+
+    def cursor(self): return _CursorAlvo(self.ativo, self.dezenas)
+
+
 class CombinacoesSelecaoDezenasTest(unittest.TestCase):
+    def test_exige_origem_ativa_e_dezenas_correspondentes(self) -> None:
+        jogo = ((1, 2, 3, 4, 5, 6),)
+        self.assertEqual(
+            set(range(1, 8)),
+            validar_combinacoes_alvo_ativo(_ConexaoAlvo(), 9, jogo),
+        )
+        with self.assertRaises(ErroCombinacoesSelecao) as inativa:
+            validar_combinacoes_alvo_ativo(_ConexaoAlvo(ativo=False), 9, jogo)
+        self.assertEqual("SELECAO_NAO_ATIVA", inativa.exception.codigo)
+        with self.assertRaises(ErroCombinacoesSelecao) as divergente:
+            validar_combinacoes_alvo_ativo(
+                _ConexaoAlvo(dezenas=range(1, 6)), 9, jogo
+            )
+        self.assertEqual("COMBINACAO_FORA_DO_ALVO", divergente.exception.codigo)
+
     def test_calcula_c_n_6_sem_materializar(self) -> None:
         previa = calcular_previa_combinacoes(range(1, 61))
         self.assertEqual(previa.quantidade_combinacoes, 50_063_860)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
+from hashlib import sha256
 from io import BytesIO
 from dataclasses import asdict
 from datetime import datetime, timezone
@@ -40,6 +41,7 @@ from msen.services import (
     persistir_combinacoes_alvo,
     persistir_combinacoes_aprovadas,
     normalizar_combinacoes_aprovadas,
+    validar_combinacoes_alvo_ativo,
     selecionar_dezenas_para_alvo,
     aplicar_screener_selecao,
     ErroSolicitacaoScreenerSelecao,
@@ -369,36 +371,50 @@ def registrar_selecao_aprovada_no_banco(id_alvo, combinacoes):
 def gerar_excel_selecao_no_banco(id_alvo, combinacoes):
     jogos = normalizar_combinacoes_aprovadas(combinacoes)
     with abrir_conexao(carregar_configuracao_banco()) as conexao:
-        with conexao.cursor() as cursor:
-            cursor.execute(
-                "SELECT a.numero_concurso_alvo,c.nome,a.selecionado_em "
-                "FROM alvos_pesquisa_selecao a "
-                "JOIN execucoes_pesquisa_selecao e ON e.id_execucao_selecao=a.id_execucao_selecao "
-                "JOIN configuracoes_pesquisa_selecao c ON c.id_configuracao_selecao=e.id_configuracao_selecao "
-                "WHERE a.id_alvo_selecao=%s", (id_alvo,),
-            )
-            origem = cursor.fetchone()
-    if origem is None:
-        raise ErroCombinacoesSelecao("ALVO_NAO_ENCONTRADO", "O concurso-alvo não existe.")
-    concurso, configuracao, data_selecao = origem
-    arquivo = BytesIO()
-    pasta = Workbook()
-    planilha = pasta.active
-    planilha.title = "Combinações aprovadas"
-    planilha.append(("Concurso-alvo", concurso))
-    planilha.append(("Configuração", configuracao))
-    planilha.append(("Data da seleção", data_selecao.replace(tzinfo=None)))
-    planilha.append(("Quantidade de combinações", len(jogos)))
-    planilha.append(())
-    planilha.append(("Ordem", "D1", "D2", "D3", "D4", "D5", "D6"))
-    for ordem, jogo in enumerate(jogos, 1):
-        planilha.append((ordem, *jogo))
-    planilha.freeze_panes = "A7"
-    planilha.auto_filter.ref = f"A6:G{6 + len(jogos)}"
-    for coluna, largura in zip("ABCDEFG", (10, 7, 7, 7, 7, 7, 7)):
-        planilha.column_dimensions[coluna].width = largura
-    pasta.save(arquivo)
-    arquivo.seek(0)
+        with conexao.transaction():
+            validar_combinacoes_alvo_ativo(conexao, id_alvo, jogos)
+            with conexao.cursor() as cursor:
+                cursor.execute(
+                    "SELECT a.numero_concurso_alvo,c.nome,a.selecionado_em "
+                    "FROM alvos_pesquisa_selecao a "
+                    "JOIN execucoes_pesquisa_selecao e ON e.id_execucao_selecao=a.id_execucao_selecao "
+                    "JOIN configuracoes_pesquisa_selecao c ON c.id_configuracao_selecao=e.id_configuracao_selecao "
+                    "WHERE a.id_alvo_selecao=%s AND a.registro_ativo", (id_alvo,),
+                )
+                origem = cursor.fetchone()
+            if origem is None:
+                raise ErroCombinacoesSelecao(
+                    "SELECAO_NAO_ATIVA", "A seleção de dezenas não está ativa."
+                )
+            concurso, configuracao, data_selecao = origem
+            arquivo = BytesIO()
+            pasta = Workbook()
+            planilha = pasta.active
+            planilha.title = "Combinações aprovadas"
+            planilha.append(("Concurso-alvo", concurso))
+            planilha.append(("Configuração", configuracao))
+            planilha.append(("Data da seleção", data_selecao.replace(tzinfo=None)))
+            planilha.append(("Quantidade de combinações", len(jogos)))
+            planilha.append(())
+            planilha.append(("Ordem", "D1", "D2", "D3", "D4", "D5", "D6"))
+            for ordem, jogo in enumerate(jogos, 1):
+                planilha.append((ordem, *jogo))
+            planilha.freeze_panes = "A7"
+            planilha.auto_filter.ref = f"A6:G{6 + len(jogos)}"
+            for coluna, largura in zip("ABCDEFG", (10, 7, 7, 7, 7, 7, 7)):
+                planilha.column_dimensions[coluna].width = largura
+            pasta.save(arquivo)
+            assinatura = sha256("\n".join(
+                ",".join(map(str, jogo)) for jogo in jogos
+            ).encode("ascii")).hexdigest()
+            with conexao.cursor() as cursor:
+                cursor.execute(
+                    "INSERT INTO exportacoes_selecao_combinacoes "
+                    "(id_alvo_selecao,assinatura_combinacoes,quantidade_combinacoes) "
+                    "VALUES (%s,%s,%s)",
+                    (id_alvo, assinatura, len(jogos)),
+                )
+            arquivo.seek(0)
     return arquivo, f"selecao_concurso_{concurso}.xlsx"
 
 
@@ -749,6 +765,38 @@ def rota_aplicar_screener_selecao(id_alvo):
             valor_unitario_centavos=dados.get("valor_unitario_centavos"),
         )
         return jsonify(current_app.config["APLICAR_SCREENER_SELECAO"](solicitacao))
+    return _executar_rota(executar)
+
+
+@selecao_dezenas_api.post("/api/selecao-dezenas/estudos/screener")
+def rota_aplicar_screener_estudo():
+    """Executa o funil sem transformar o estudo em registro oficial."""
+    def executar():
+        dados = _corpo({
+            "dezenas", "quantidade_maxima_jogos", "valor_unitario_centavos",
+        })
+        dezenas = dados.get("dezenas")
+        if not isinstance(dezenas, list):
+            raise ErroApiSelecaoDezenas(
+                "ESTUDO_INVALIDO", "O estudo deve informar uma lista de dezenas."
+            )
+        try:
+            previa = calcular_previa_combinacoes(dezenas)
+        except (TypeError, ValueError) as erro:
+            raise ErroApiSelecaoDezenas("ESTUDO_INVALIDO", str(erro)) from erro
+        if previa.quantidade_combinacoes == 0:
+            raise ErroApiSelecaoDezenas(
+                "ESTUDO_INVALIDO", "São necessárias ao menos seis dezenas."
+            )
+        quantidade = _inteiro(dados, "quantidade_maxima_jogos", minimo=1)
+        valor = _inteiro(dados, "valor_unitario_centavos", minimo=1)
+        if quantidade > 50_063_860:
+            raise ErroApiSelecaoDezenas(
+                "ESTUDO_INVALIDO", "A quantidade máxima excede 50.063.860."
+            )
+        return jsonify(current_app.config["APLICAR_SCREENER_ESTUDO"](
+            tuple(dezenas), quantidade, valor
+        ))
     return _executar_rota(executar)
 
 

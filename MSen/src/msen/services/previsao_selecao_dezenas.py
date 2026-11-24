@@ -83,6 +83,46 @@ class RelatorioConferenciaPrevisoes:
 class RelatorioAtualizacaoPrevisoes:
     conferencia: RelatorioConferenciaPrevisoes
     nova_previsao: RelatorioPrevisaoFutura
+    id_alvo_ativo: int
+    id_alvo_substituido: int | None
+
+
+def ativar_previsao_futura(
+    conexao: psycopg.Connection, id_execucao_selecao: int
+) -> tuple[int, int | None]:
+    """Torna a previsão o único registro ativo de seu concurso-alvo."""
+    with conexao.transaction():
+        with conexao.cursor() as cursor:
+            cursor.execute(
+                "SELECT id_alvo_selecao,numero_concurso_alvo "
+                "FROM alvos_pesquisa_selecao WHERE id_execucao_selecao=%s "
+                "ORDER BY numero_concurso_alvo DESC LIMIT 1 FOR UPDATE",
+                (id_execucao_selecao,),
+            )
+            alvo = cursor.fetchone()
+            if alvo is None:
+                raise ValueError("A previsão não possui um concurso-alvo para ativar.")
+            id_alvo, concurso = alvo
+            cursor.execute(
+                "SELECT id_alvo_selecao FROM alvos_pesquisa_selecao "
+                "WHERE numero_concurso_alvo=%s AND registro_ativo "
+                "AND id_alvo_selecao<>%s FOR UPDATE",
+                (concurso, id_alvo),
+            )
+            anterior = cursor.fetchone()
+            cursor.execute(
+                "UPDATE alvos_pesquisa_selecao SET registro_ativo=FALSE,"
+                "substituido_em=CURRENT_TIMESTAMP "
+                "WHERE numero_concurso_alvo=%s AND registro_ativo "
+                "AND id_alvo_selecao<>%s",
+                (concurso, id_alvo),
+            )
+            cursor.execute(
+                "UPDATE alvos_pesquisa_selecao SET registro_ativo=TRUE,"
+                "substituido_em=NULL WHERE id_alvo_selecao=%s",
+                (id_alvo,),
+            )
+            return id_alvo, anterior[0] if anterior else None
 
 
 @dataclass(frozen=True, slots=True)
@@ -271,7 +311,8 @@ def atualizar_previsoes_futuras(
 ) -> RelatorioAtualizacaoPrevisoes:
     conferencia = conferir_previsoes_pendentes(conexao)
     nova = emitir_previsao_futura(conexao, configuracao, configuracao_persistida)
-    return RelatorioAtualizacaoPrevisoes(conferencia, nova)
+    ativo, substituido = ativar_previsao_futura(conexao, nova.id_execucao_selecao)
+    return RelatorioAtualizacaoPrevisoes(conferencia, nova, ativo, substituido)
 
 
 def listar_previsoes_configuracao(
@@ -285,7 +326,10 @@ def listar_previsoes_configuracao(
             cursor.execute(
                 "SELECT id_execucao_selecao FROM execucoes_pesquisa_selecao "
                 "WHERE id_configuracao_selecao=%s AND tipo_execucao='PREVISAO_FUTURA' "
-                "AND estado='CONCLUIDA' ORDER BY concurso_alvo_inicial DESC",
+                "AND estado='CONCLUIDA' AND EXISTS ("
+                "SELECT 1 FROM alvos_pesquisa_selecao a "
+                "WHERE a.id_execucao_selecao=execucoes_pesquisa_selecao.id_execucao_selecao "
+                "AND a.registro_ativo) ORDER BY concurso_alvo_inicial DESC",
                 (id_configuracao_selecao,),
             )
             execucoes = tuple(linha[0] for linha in cursor.fetchall())

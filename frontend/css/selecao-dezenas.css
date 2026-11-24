@@ -31,6 +31,8 @@
 .selecao-tabela table { width: 100%; border-collapse: collapse; font-size: .7rem; }
 .selecao-tabela th, .selecao-tabela td { padding: .3rem .4rem; border-bottom: 1px solid #e2e8ea; text-align: left; white-space: nowrap; }
 .selecao-tabela th { position: sticky; top: 0; background: #eaf0f2; }
+.selecao-tabela__estudo { background: #fff8df; }
+.selecao-tabela__ativa { background: #eef9f1; }
 .selecao-jogos { display: grid; gap: .65rem; margin-top: .5rem; padding: .65rem; border: 1px solid #d4ba69; background: #fffdf4; }
 .selecao-jogos__origem h3 { margin: 0 0 .4rem; color: #315f68; font-size: .82rem; }
 .selecao-jogos__origem dl { display: grid; grid-template-columns: repeat(2, minmax(12rem, 1fr)); gap: .35rem .8rem; margin: 0; }

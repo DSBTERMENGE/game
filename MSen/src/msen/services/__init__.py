@@ -125,6 +125,7 @@ from .combinacoes_selecao_dezenas import (
     persistir_combinacoes_alvo,
     persistir_combinacoes_aprovadas,
     normalizar_combinacoes_aprovadas,
+    validar_combinacoes_alvo_ativo,
 )
 from .inicializacao_screener_selecao import criar_dicionario_combinacoes
 from .entradas_motor_screener import (
@@ -136,7 +137,7 @@ from .solicitacao_screener_selecao import (
     ErroSolicitacaoScreenerSelecao,
     SolicitacaoScreenerSelecao,
 )
-from .aplicacao_screener_selecao import aplicar_screener_selecao
+from .aplicacao_screener_selecao import aplicar_screener_estudo, aplicar_screener_selecao
 from .configuracao_formacao_jogos import (
     ConfiguracaoFormacaoJogos,
     ErroConfiguracaoFormacaoJogos,
@@ -310,6 +311,7 @@ __all__ = [
     "persistir_combinacoes_alvo",
     "persistir_combinacoes_aprovadas",
     "normalizar_combinacoes_aprovadas",
+    "validar_combinacoes_alvo_ativo",
     "criar_dicionario_combinacoes",
     "adaptar_aplicacao_integral",
     "adaptar_selecao_dezenas",
@@ -317,6 +319,7 @@ __all__ = [
     "ErroSolicitacaoScreenerSelecao",
     "SolicitacaoScreenerSelecao",
     "aplicar_screener_selecao",
+    "aplicar_screener_estudo",
     "ConfiguracaoFormacaoJogos",
     "ErroConfiguracaoFormacaoJogos",
     "MAXIMO_JOGOS",

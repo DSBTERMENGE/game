@@ -62,10 +62,10 @@
 
       <div class="selecao-duas-colunas">
         <section class="selecao-bloco" aria-labelledby="titulo-concurso-alvo">
-          <header id="cabecalho-registros-screener"><h2 id="titulo-concurso-alvo" title="Dê duplo clique para expandir ou contrair a tabela">Registros do screener de dezenas</h2><button id="botao-expandir-previsoes" type="button" aria-expanded="true" aria-controls="tabela-previsoes" title="Contrair a tabela de registros">Contrair tabela</button><button id="botao-recarregar-previsoes" type="button" title="Atualizar os registros exibidos na tabela">Atualizar tabela</button><button id="botao-atualizar-previsao" type="button">Registrar previsão do próximo concurso</button></header>
-          <p>Este bloco armazena, antes do sorteio, a lista de dezenas selecionada pelo screener do bloco “Seleção de dezenas” para posterior elaboração das combinações possíveis, as quais serão submetidas a um screener de combinações.</p>
-          <div id="resumo-previsao" class="selecao-resultado">Nenhuma previsão foi registrada nesta consulta. Use o botão acima quando quiser guardar a seleção para conferência posterior.</div>
-          <div id="tabela-previsoes" class="selecao-tabela"><table><thead><tr><th>Concurso previsto</th><th>Dados utilizados até</th><th>Estado da conferência</th><th>Dezenas registradas</th><th>Total</th><th>Configuração utilizada</th><th>Próxima ação</th></tr></thead><tbody id="corpo-previsoes"></tbody></table></div>
+          <header id="cabecalho-registros-screener"><h2 id="titulo-concurso-alvo" title="Dê duplo clique para expandir ou contrair a tabela">Registro de dezenas para combinações</h2><button id="botao-expandir-previsoes" type="button" aria-expanded="true" aria-controls="tabela-previsoes" title="Contrair a tabela de seleções">Contrair tabela</button><button id="botao-recarregar-previsoes" type="button" title="Recarregar a seleção ativa">Recarregar registro</button><button id="botao-atualizar-previsao" type="button">Registrar dezenas para o próximo concurso</button></header>
+          <p>A seleção recém-calculada é um estudo. Registre-a somente quando desejar torná-la a seleção ativa do próximo concurso.</p>
+          <div id="resumo-previsao" class="selecao-resultado">Nenhuma seleção ativa foi encontrada para esta configuração.</div>
+          <div id="tabela-previsoes" class="selecao-tabela"><table><thead><tr><th>Concurso-alvo</th><th>Dados utilizados até</th><th>Situação</th><th>Dezenas selecionadas</th><th>Total</th><th>Configuração utilizada</th><th>Ação</th></tr></thead><tbody id="corpo-previsoes"></tbody></table></div>
         </section>
 
         <section class="selecao-bloco" aria-labelledby="titulo-backtest-selecao">
@@ -96,15 +96,15 @@
       </section>
 
       <section class="selecao-bloco" aria-labelledby="titulo-formacao-jogos">
-        <header><h2 id="titulo-formacao-jogos">Formação de jogos com as dezenas registradas</h2></header>
-        <p>Escolha <strong>Formar jogos</strong> em um registro acima para indicar quais dezenas serão usadas. Nesta etapa, a configuração pode ser conferida, mas o Screener de combinações ainda não será executado.</p>
+        <header><h2 id="titulo-formacao-jogos">Formação de jogos com as dezenas selecionadas</h2></header>
+        <p>Escolha <strong>Formar jogos</strong> no estudo ou na seleção ativa acima. Estudos podem ser avaliados pelo Screener, mas somente a seleção ativa permite salvar ou exportar combinações.</p>
         <div id="painel-jogos" class="selecao-jogos" hidden>
           <section class="selecao-jogos__origem" aria-labelledby="titulo-origem-jogos">
             <h3 id="titulo-origem-jogos">Origem escolhida</h3>
             <dl>
-              <div><dt>Concurso previsto</dt><dd id="jogos-origem-concurso">—</dd></div>
+              <div><dt>Concurso-alvo</dt><dd id="jogos-origem-concurso">—</dd></div>
               <div><dt>Configuração das dezenas</dt><dd id="jogos-origem-configuracao">—</dd></div>
-              <div><dt>Dezenas registradas</dt><dd id="jogos-origem-dezenas">—</dd></div>
+              <div><dt>Dezenas selecionadas</dt><dd id="jogos-origem-dezenas">—</dd></div>
               <div><dt>Combinações brutas de seis</dt><dd id="jogos-origem-combinacoes">—</dd></div>
             </dl>
           </section>
@@ -129,7 +129,7 @@
             <p id="screener-estado-lista" class="selecao-resultado"></p>
             <div class="selecao-acoes selecao-screener-acoes">
               <button id="botao-relatorio-detalhado-screener" type="button">Relatório detalhado</button>
-              <button id="botao-registrar-selecao" type="button" disabled>Registrar seleção</button>
+              <button id="botao-registrar-selecao" type="button" disabled>Registrar combinações</button>
               <button id="botao-exportar-selecao" type="button" disabled>Gerar arquivo Excel</button>
             </div>
             <div id="screener-tabela-aprovadas" class="selecao-tabela" hidden>
@@ -174,20 +174,20 @@
 
     <dialog id="dialogo-confirmar-registro" class="selecao-previa" aria-labelledby="titulo-confirmar-registro">
       <form method="dialog">
-        <header><div><p>Conferência antes da gravação</p><h2 id="titulo-confirmar-registro">Registrar seleção do screener</h2></div><button type="submit" value="cancelar" aria-label="Fechar confirmação">×</button></header>
+        <header><div><p>Conferência antes da gravação</p><h2 id="titulo-confirmar-registro">Registrar dezenas para o concurso</h2></div><button type="submit" value="cancelar" aria-label="Fechar confirmação">×</button></header>
         <div class="selecao-previa__conteudo">
           <dl>
             <div><dt>Configuração</dt><dd id="registro-configuracao">—</dd></div>
-            <div><dt>Concurso previsto</dt><dd id="registro-concurso">—</dd></div>
+            <div><dt>Concurso-alvo</dt><dd id="registro-concurso">—</dd></div>
             <div><dt>Dados utilizados até</dt><dd id="registro-corte">—</dd></div>
             <div><dt>Quantidade de dezenas</dt><dd id="registro-quantidade">—</dd></div>
             <div><dt>Dezenas selecionadas</dt><dd id="registro-dezenas">—</dd></div>
             <div><dt>Combinações possíveis</dt><dd id="registro-combinacoes">—</dd></div>
           </dl>
-          <p>Somente a lista do screener de dezenas será registrada. O backtest não será executado e as combinações ainda não serão geradas.</p>
+          <p>Este estudo substituirá a seleção ativa atual do concurso. O backtest não será executado e nenhuma combinação será gravada.</p>
           <p><strong>Nenhum dado será gravado até sua confirmação.</strong></p>
         </div>
-        <footer><button id="botao-cancelar-registro" type="submit" value="cancelar">Cancelar — não registrar</button><button id="botao-confirmar-registro" type="button">Confirmar e registrar seleção</button></footer>
+        <footer><button id="botao-cancelar-registro" type="submit" value="cancelar">Cancelar — não registrar</button><button id="botao-confirmar-registro" type="button">Confirmar e tornar ativa</button></footer>
       </form>
     </dialog>
 
@@ -223,9 +223,9 @@
         <header><div><p>Conferência sem processamento</p><h2 id="titulo-previa-jogos">Conferir configuração dos jogos</h2></div><button type="submit" value="cancelar" aria-label="Fechar conferência">×</button></header>
         <div class="selecao-previa__conteudo">
           <dl>
-            <div><dt>Concurso previsto</dt><dd id="previa-jogos-concurso">—</dd></div>
+            <div><dt>Concurso-alvo</dt><dd id="previa-jogos-concurso">—</dd></div>
             <div><dt>Configuração das dezenas</dt><dd id="previa-jogos-configuracao">—</dd></div>
-            <div><dt>Dezenas registradas</dt><dd id="previa-jogos-dezenas">—</dd></div>
+            <div><dt>Dezenas selecionadas</dt><dd id="previa-jogos-dezenas">—</dd></div>
             <div><dt>Combinações brutas</dt><dd id="previa-jogos-combinacoes">—</dd></div>
             <div><dt>Número máximo de jogos</dt><dd id="previa-jogos-quantidade">—</dd></div>
             <div><dt>Valor de um jogo</dt><dd id="previa-jogos-valor-unitario">—</dd></div>
