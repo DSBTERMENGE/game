@@ -33,28 +33,30 @@
       <section class="selecao-topo">
         <div>
           <h1>Seleção de dezenas</h1>
-          <p id="mensagem-selecao" role="status" aria-live="polite">Carregando configurações…</p>
         </div>
         <a id="botao-ajuda-selecao" class="ajuda-contextual" href="/ajuda.html?origem=%2Fselecao-dezenas.html#pagina-selecao-dezenas">Ajuda</a>
       </section>
 
       <section class="selecao-bloco selecao-configuracao" aria-labelledby="titulo-configuracao-selecao">
-        <header><h2 id="titulo-configuracao-selecao">Configuração da pesquisa</h2></header>
+        <header>
+          <h2 id="titulo-configuracao-selecao">Configuração da pesquisa</h2>
+          <p id="mensagem-selecao" role="status" aria-live="polite">Carregando configurações…</p>
+        </header>
         <form id="form-configuracao-selecao">
-          <label>Configuração gravada<select id="configuracao-gravada-selecao"><option value="">Nova configuração</option></select></label>
-          <label>Nome automático<input id="selecao-nome" type="text" disabled value="Config: k=1,00; j=0,00"></label>
-          <label>Fator k<input id="selecao-fator-k" type="number" min="0.000001" max="1" step="0.000001" required value="1.000000"></label>
-          <label>Fator j<input id="selecao-fator-j" type="number" min="-1" max="1" step="0.000001" required value="0.000000"></label>
-          <label class="selecao-configuracao__observacao">Observação<textarea id="selecao-observacao" maxlength="1000" rows="2" placeholder="Informação opcional sobre esta configuração"></textarea></label>
+          <label class="selecao-configuracao__gravada">Configurações<select id="configuracao-gravada-selecao"><option value="" disabled>Carregando…</option></select></label>
+          <label class="selecao-configuracao__nome">Nome automático<input id="selecao-nome" type="text" disabled value="Config: k=1,00; j=0,00"></label>
+          <label class="selecao-configuracao__fator">Fator k<input id="selecao-fator-k" type="number" min="0.000001" max="1" step="0.000001" required value="1.000000"></label>
+          <label class="selecao-configuracao__fator">Fator j<input id="selecao-fator-j" type="number" min="-1" max="1" step="0.000001" required value="0.000000"></label>
+          <label class="selecao-configuracao__observacao">Observação<textarea id="selecao-observacao" maxlength="1000" rows="1" placeholder="Informação opcional sobre esta configuração"></textarea></label>
           <div class="selecao-acoes selecao-configuracao__acoes">
             <button id="botao-nova-configuracao" type="button">Nova</button>
             <button id="botao-editar-configuracao" type="button">Editar</button>
             <button id="botao-excluir-configuracao" type="button">Excluir</button>
             <button id="botao-previa-selecao" type="button">Selecionar dezenas</button>
             <button id="botao-salvar-configuracao" type="button">Salvar configuração</button>
+            <p id="estado-edicao-configuracao" class="selecao-estado-edicao"></p>
           </div>
         </form>
-        <p id="estado-edicao-configuracao" class="selecao-estado-edicao"></p>
         <div id="resultado-previa-selecao" class="selecao-resultado" hidden></div>
       </section>
 

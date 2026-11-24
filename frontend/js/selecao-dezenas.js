@@ -115,6 +115,10 @@ function mensagem(texto, tipo = "") {
   e.mensagem_selecao.dataset.tipo = tipo;
 }
 
+function mensagemConfiguracao(texto) {
+  e.estado_edicao_configuracao.textContent = texto;
+}
+
 function configuracaoFormulario() {
   return montarConfiguracao({
     nome: e.selecao_nome.value, fator_k: e.selecao_fator_k.value,
@@ -163,7 +167,23 @@ function preencherConfiguracao(configuracao, editavel = false, nova = editavel) 
   fixarEstadoConfiguracao({ pendente: nova });
 }
 
+function adicionarOpcaoNovaTemporaria() {
+  let opcao = e.configuracao_gravada_selecao.querySelector('option[value=""]');
+  if (!opcao) {
+    opcao = new Option("Nova configuração em andamento", "");
+    e.configuracao_gravada_selecao.prepend(opcao);
+  }
+  opcao.textContent = "Nova configuração em andamento";
+  opcao.disabled = false;
+  e.configuracao_gravada_selecao.value = "";
+}
+
+function removerOpcaoNovaTemporaria() {
+  e.configuracao_gravada_selecao.querySelector('option[value=""]')?.remove();
+}
+
 function iniciarNovaConfiguracao() {
+  adicionarOpcaoNovaTemporaria();
   preencherConfiguracao({
     nome: "Config: k=1,00; j=0,00", fator_k: "1.000000",
     fator_j: "0.000000", observacao: "",
@@ -173,7 +193,7 @@ function iniciarNovaConfiguracao() {
 async function carregarConfiguracoes(idSelecionar = null) {
   const dados = await respostaJson(await fetch("/api/selecao-dezenas/configuracoes"));
   configuracoes = dados.configuracoes || [];
-  e.configuracao_gravada_selecao.replaceChildren(new Option("Nova configuração", ""));
+  e.configuracao_gravada_selecao.replaceChildren();
   e.backtest_configuracao.replaceChildren(new Option("Selecione uma configuração", ""));
   for (const item of configuracoes) {
     const rotulo = item.configuracao.nome;
@@ -277,6 +297,9 @@ async function confirmarSalvarConfiguracao() {
   mensagem(eraEdicao
     ? "Configuração alterada com sucesso."
     : "Configuração salva com sucesso. Os campos foram protegidos contra alterações.", "sucesso");
+  mensagemConfiguracao(eraEdicao
+    ? "Configuração alterada com sucesso."
+    : "Configuração salva com sucesso. Os campos foram protegidos contra alterações.");
 }
 
 const fluxoConfiguracao = criarFluxoCadastroConfirmado({
@@ -292,10 +315,10 @@ const fluxoConfiguracao = criarFluxoCadastroConfirmado({
 
 function novaConfiguracao() {
   if (!confirmarDescarteConfiguracao()) return;
-  e.configuracao_gravada_selecao.value = "";
   iniciarNovaConfiguracao();
   renderizarPrevisoesRegistradas([]);
   mensagem("Nova configuração iniciada. Nenhum dado foi gravado.");
+  mensagemConfiguracao("Nova configuração em elaboração. Nenhum dado foi gravado.");
 }
 
 function editarConfiguracao() {
@@ -306,6 +329,7 @@ function editarConfiguracao() {
   definirEdicaoConfiguracao(true);
   fixarEstadoConfiguracao();
   mensagem("Alteração iniciada. A configuração somente será modificada depois da confirmação.");
+  mensagemConfiguracao("Alteração em andamento. Use Salvar configuração para confirmar.");
 }
 
 async function excluirConfiguracao() {
@@ -319,6 +343,7 @@ async function excluirConfiguracao() {
   configuracaoPendente = false;
   await carregarConfiguracoes();
   mensagem("Configuração excluída com sucesso.", "sucesso");
+  mensagemConfiguracao("Configuração excluída com sucesso.");
 }
 
 function td(texto) { const celula = document.createElement("td"); celula.textContent = texto ?? "—"; return celula; }
@@ -794,6 +819,7 @@ e.configuracao_gravada_selecao.addEventListener("change", () => proteger(async (
   }
   const item = configuracoes.find((config) => String(config.id_configuracao_selecao) === e.configuracao_gravada_selecao.value);
   if (item) {
+    removerOpcaoNovaTemporaria();
     preencherConfiguracao(item.configuracao);
     await carregarPrevisoesRegistradas();
     mensagem("Configuração salva carregada somente para leitura.");

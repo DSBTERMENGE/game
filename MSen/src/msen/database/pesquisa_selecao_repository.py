@@ -335,7 +335,7 @@ class RepositorioPesquisaSelecao:
                         f"SELECT {COLUNAS_CONFIGURACAO} "
                         "FROM configuracoes_pesquisa_selecao "
                         "WHERE estado='DISPONIVEL' "
-                        "ORDER BY criada_em, id_configuracao_selecao"
+                        "ORDER BY LOWER(nome), nome, id_configuracao_selecao"
                     )
                     return tuple(_mapear_configuracao(linha) for linha in cursor.fetchall())
         except psycopg.Error:
