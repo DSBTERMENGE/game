@@ -372,10 +372,12 @@ def gerar_excel_selecao_no_banco(id_alvo, combinacoes):
     jogos = normalizar_combinacoes_aprovadas(combinacoes)
     with abrir_conexao(carregar_configuracao_banco()) as conexao:
         with conexao.transaction():
-            validar_combinacoes_alvo_ativo(conexao, id_alvo, jogos)
+            validar_combinacoes_alvo_ativo(
+                conexao, id_alvo, jogos, permitir_encerrado=True
+            )
             with conexao.cursor() as cursor:
                 cursor.execute(
-                    "SELECT a.numero_concurso_alvo,c.nome,a.selecionado_em "
+                    "SELECT a.numero_concurso_alvo,c.nome,a.selecionado_em,a.encerrado "
                     "FROM alvos_pesquisa_selecao a "
                     "JOIN execucoes_pesquisa_selecao e ON e.id_execucao_selecao=a.id_execucao_selecao "
                     "JOIN configuracoes_pesquisa_selecao c ON c.id_configuracao_selecao=e.id_configuracao_selecao "
@@ -386,7 +388,37 @@ def gerar_excel_selecao_no_banco(id_alvo, combinacoes):
                 raise ErroCombinacoesSelecao(
                     "SELECAO_NAO_ATIVA", "A seleção de dezenas não está ativa."
                 )
-            concurso, configuracao, data_selecao = origem
+            concurso, configuracao, data_selecao, encerrado = origem
+            if not encerrado:
+                raise ErroCombinacoesSelecao(
+                    "SELECAO_NAO_ENCERRADA",
+                    "Registre as combinações antes de gerar o arquivo Excel.",
+                )
+            with conexao.cursor() as cursor:
+                cursor.execute(
+                    "SELECT id_lote_jogos FROM lotes_jogos_selecao "
+                    "WHERE id_alvo_selecao=%s AND estado='CONCLUIDO' "
+                    "ORDER BY concluido_em DESC,id_lote_jogos DESC LIMIT 1",
+                    (id_alvo,),
+                )
+                lote = cursor.fetchone()
+                if lote is None:
+                    raise ErroCombinacoesSelecao(
+                        "COMBINACOES_NAO_REGISTRADAS",
+                        "Não existem combinações registradas para esta seleção.",
+                    )
+                cursor.execute(
+                    "SELECT dezena_1,dezena_2,dezena_3,dezena_4,dezena_5,dezena_6 "
+                    "FROM jogos_selecao_dezenas WHERE id_lote_jogos=%s ORDER BY ordem",
+                    (lote[0],),
+                )
+                jogos_registrados = tuple(tuple(linha) for linha in cursor.fetchall())
+            if tuple(jogos) != jogos_registrados:
+                raise ErroCombinacoesSelecao(
+                    "COMBINACOES_DIVERGENTES",
+                    "O arquivo Excel somente pode conter as combinações registradas.",
+                )
+            jogos = jogos_registrados
             arquivo = BytesIO()
             pasta = Workbook()
             planilha = pasta.active

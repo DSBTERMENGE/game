@@ -62,8 +62,7 @@
 
       <div class="selecao-duas-colunas">
         <section class="selecao-bloco" aria-labelledby="titulo-concurso-alvo">
-          <header id="cabecalho-registros-screener"><h2 id="titulo-concurso-alvo" title="Dê duplo clique para expandir ou contrair a tabela">Registro de dezenas para combinações</h2><button id="botao-expandir-previsoes" type="button" aria-expanded="true" aria-controls="tabela-previsoes" title="Contrair a tabela de seleções">Contrair tabela</button><button id="botao-recarregar-previsoes" type="button" title="Recarregar a seleção ativa">Recarregar registro</button><button id="botao-atualizar-previsao" type="button">Registrar dezenas para o próximo concurso</button></header>
-          <p>A seleção recém-calculada é um estudo. Registre-a somente quando desejar torná-la a seleção ativa do próximo concurso.</p>
+          <header id="cabecalho-registros-screener"><h2 id="titulo-concurso-alvo" title="Dê duplo clique para expandir ou contrair a tabela">Registro de dezenas para combinações</h2><button id="botao-expandir-previsoes" type="button" aria-expanded="true" aria-controls="tabela-previsoes" title="Contrair a tabela de seleções">Contrair tabela</button><button id="botao-recarregar-previsoes" type="button" title="Recarregar o registro ativo">Recarregar Reg. Ativo</button><button id="botao-atualizar-previsao" type="button">Registrar dezenas para o próximo concurso</button></header>
           <div id="resumo-previsao" class="selecao-resultado">Nenhuma seleção ativa foi encontrada para esta configuração.</div>
           <div id="tabela-previsoes" class="selecao-tabela"><table><thead><tr><th>Concurso-alvo</th><th>Dados utilizados até</th><th>Situação</th><th>Dezenas selecionadas</th><th>Total</th><th>Configuração utilizada</th><th>Ação</th></tr></thead><tbody id="corpo-previsoes"></tbody></table></div>
         </section>
@@ -155,6 +154,20 @@
       </form>
     </dialog>
 
+    <dialog id="dialogo-confirmar-combinacoes" class="selecao-previa" aria-labelledby="titulo-confirmar-combinacoes">
+      <form method="dialog">
+        <header><div><p>Encerramento da seleção</p><h2 id="titulo-confirmar-combinacoes">Registrar combinações</h2></div><button type="submit" value="cancelar" aria-label="Fechar confirmação">×</button></header>
+        <div class="selecao-previa__conteudo">
+          <p>Ao prosseguir, as combinações geradas pela configuração <strong id="encerramento-configuracao">—</strong> serão salvas para uso e também será gerado um arquivo Excel. A seleção do concurso será encerrada e não permitirá alterações nem mudança de configuração.</p>
+          <dl>
+            <div><dt>Concurso-alvo</dt><dd id="encerramento-concurso">—</dd></div>
+            <div><dt>Combinações aprovadas</dt><dd id="encerramento-quantidade">—</dd></div>
+          </dl>
+        </div>
+        <footer><button type="submit" value="cancelar">Cancelar</button><button id="botao-confirmar-combinacoes" type="button">Confirmar e encerrar</button></footer>
+      </form>
+    </dialog>
+
 
     <dialog id="dialogo-confirmar-configuracao" class="selecao-previa" aria-labelledby="titulo-confirmar-configuracao">
       <form method="dialog">
@@ -172,10 +185,21 @@
       </form>
     </dialog>
 
+    <dialog id="dialogo-aviso-registro" class="selecao-previa" aria-labelledby="titulo-aviso-registro">
+      <form method="dialog">
+        <header><div><p>Dados pendentes</p><h2 id="titulo-aviso-registro">Não foi possível registrar</h2></div><button type="submit" aria-label="Fechar aviso">×</button></header>
+        <div class="selecao-previa__conteudo">
+          <p id="mensagem-aviso-registro">—</p>
+        </div>
+        <footer><button type="submit">OK, voltar e corrigir</button></footer>
+      </form>
+    </dialog>
+
     <dialog id="dialogo-confirmar-registro" class="selecao-previa" aria-labelledby="titulo-confirmar-registro">
       <form method="dialog">
         <header><div><p>Conferência antes da gravação</p><h2 id="titulo-confirmar-registro">Registrar dezenas para o concurso</h2></div><button type="submit" value="cancelar" aria-label="Fechar confirmação">×</button></header>
         <div class="selecao-previa__conteudo">
+          <p id="registro-confirmacao">—</p>
           <dl>
             <div><dt>Configuração</dt><dd id="registro-configuracao">—</dd></div>
             <div><dt>Concurso-alvo</dt><dd id="registro-concurso">—</dd></div>
@@ -184,7 +208,7 @@
             <div><dt>Dezenas selecionadas</dt><dd id="registro-dezenas">—</dd></div>
             <div><dt>Combinações possíveis</dt><dd id="registro-combinacoes">—</dd></div>
           </dl>
-          <p>Este estudo substituirá a seleção ativa atual do concurso. O backtest não será executado e nenhuma combinação será gravada.</p>
+          <p>O backtest não será executado e nenhuma combinação será gravada.</p>
           <p><strong>Nenhum dado será gravado até sua confirmação.</strong></p>
         </div>
         <footer><button id="botao-cancelar-registro" type="submit" value="cancelar">Cancelar — não registrar</button><button id="botao-confirmar-registro" type="button">Confirmar e tornar ativa</button></footer>

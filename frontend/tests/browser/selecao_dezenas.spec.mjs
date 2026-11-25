@@ -50,8 +50,12 @@ test.afterAll(async () => {
   if (servidor) await new Promise((resolver) => servidor.close(resolver));
 });
 
-async function preparar(page, listaConfiguracoes = [{ id_configuracao_selecao: 1, configuracao }]) {
-  const chamadas = { registros: 0, corpoRegistro: null, configuracoes: 0, corpoConfiguracao: null, jogosPost: 0 };
+async function preparar(
+  page,
+  listaConfiguracoes = [{ id_configuracao_selecao: 1, configuracao }],
+  selecaoAtiva = null,
+) {
+  const chamadas = { registros: 0, corpoRegistro: null, configuracoes: 0, corpoConfiguracao: null, jogosPost: 0, previas: 0, screenerEstudo: 0 };
   await page.route("**/api/selecao-dezenas/configuracoes", (rota) => {
     if (rota.request().method() === "POST") {
       chamadas.configuracoes += 1;
@@ -66,9 +70,11 @@ async function preparar(page, listaConfiguracoes = [{ id_configuracao_selecao: 1
       body: JSON.stringify({ configuracoes: listaConfiguracoes }),
     });
   });
-  await page.route("**/api/selecao-dezenas/previa", (rota) => rota.fulfill({
-    status: 200, contentType: "application/json",
-    body: JSON.stringify({
+  await page.route("**/api/selecao-dezenas/previa", (rota) => {
+    chamadas.previas += 1;
+    return rota.fulfill({
+      status: 200, contentType: "application/json",
+      body: JSON.stringify({
       resultados: { primeiro: 1, ultimo: 3069, quantidade: 3069 },
       backtest: { concurso_inicial: 500, concurso_final: 3069, quantidade_alvos: 2570 },
       analise_configuracao: {
@@ -76,12 +82,19 @@ async function preparar(page, listaConfiguracoes = [{ id_configuracao_selecao: 1
         quantidade_retornada: 6, dezenas_retornadas: [1, 7, 12, 23, 34, 55],
         quantidade_combinacoes: 1,
       },
-    }),
-  }));
-  await page.route(/\/api\/selecao-dezenas\/configuracoes\/\d+\/previsoes$/, (rota) => rota.fulfill({
-    status: 200, contentType: "application/json",
-    body: JSON.stringify({ detalhes: [] }),
-  }));
+      }),
+    });
+  });
+  await page.route(/\/api\/selecao-dezenas\/configuracoes\/\d+\/previsoes$/, (rota) => {
+    const identificador = Number(new URL(rota.request().url()).pathname.split("/").at(-2));
+    return rota.fulfill({
+      status: 200, contentType: "application/json",
+      body: JSON.stringify({
+        detalhes: selecaoAtiva?.id_configuracao_selecao === identificador
+          ? [selecaoAtiva.detalhe] : [],
+      }),
+    });
+  });
   await page.route("**/api/selecao-dezenas/previsoes", async (rota) => {
     chamadas.registros += 1;
     chamadas.corpoRegistro = rota.request().postDataJSON();
@@ -90,6 +103,8 @@ async function preparar(page, listaConfiguracoes = [{ id_configuracao_selecao: 1
       body: JSON.stringify({
         nova_previsao: { id_execucao_selecao: 8, concurso_corte: 3069, concurso_alvo_inicial: 3070, concurso_alvo_final: 3070, alvos_criados_agora: 1 },
         conferencia: { previsoes_conferidas: 0 },
+        id_alvo_ativo: 9,
+        id_alvo_substituido: selecaoAtiva?.detalhe?.id_alvo_selecao ?? null,
       }),
     });
   });
@@ -108,6 +123,19 @@ async function preparar(page, listaConfiguracoes = [{ id_configuracao_selecao: 1
     chamadas.jogosPost += 1;
     return rota.fulfill({ status: 500, contentType: "application/json", body: "{}" });
   });
+  await page.route("**/api/selecao-dezenas/estudos/screener", async (rota) => {
+    chamadas.screenerEstudo += 1;
+    await new Promise((resolver) => setTimeout(resolver, 500));
+    return rota.fulfill({
+      status: 200, contentType: "application/json",
+      body: JSON.stringify({
+        total_universo: 1, total_recebido: 1, total_aprovado: 1, total_excluido: 0,
+        excluidos_estatisticos: 0, excluidos_geometricos: 0, excluidos_padroes: 0,
+        interrompido_por_limite: false, detalhamento: [],
+        combinacoes_aprovadas: [[1, 7, 12, 23, 34, 55]],
+      }),
+    });
+  });
   await page.goto("/selecao-dezenas.html");
   await expect(page.locator("#mensagem-selecao")).toContainText(`${listaConfiguracoes.length} configuração`);
   return chamadas;
@@ -117,6 +145,18 @@ async function gerarEstudo(page) {
   await page.locator("#botao-previa-selecao").click();
   await expect(page.locator("#corpo-previsoes tr").first()).toContainText("Estudo não registrado");
 }
+
+test("registrar sem seleção exibe a pendência em modal", async ({ page }) => {
+  await preparar(page);
+  await page.locator("#botao-atualizar-previsao").click();
+  await expect(page.locator("#dialogo-aviso-registro")).toBeVisible();
+  await expect(page.locator("#mensagem-aviso-registro")).toHaveText(
+    "Gere primeiro uma seleção de dezenas para salvar.",
+  );
+  await expect(page.locator("#mensagem-selecao")).not.toContainText(
+    "Gere primeiro uma seleção de dezenas para salvar.",
+  );
+});
 
 test("confirma antes de registrar e exibe o resultado pendente", async ({ page }) => {
   const chamadas = await preparar(page);
@@ -128,18 +168,24 @@ test("confirma antes de registrar e exibe o resultado pendente", async ({ page }
   await gerarEstudo(page);
   await page.locator("#botao-atualizar-previsao").click();
   await expect(page.locator("#dialogo-confirmar-registro")).toBeVisible();
+  await expect(page.locator("#dialogo-confirmar-registro #registro-confirmacao")).toBeVisible();
+  await expect(page.locator("#registro-confirmacao")).toHaveText(
+    "Deseja salvar a seleção de dezenas relativa à configuração k=1,00; j=0,00?",
+  );
   await expect(page.locator("#registro-concurso")).toHaveText("3070");
   await expect(page.locator("#registro-quantidade")).toHaveText("6");
   await expect(page.locator("#registro-dezenas")).toHaveText("01 · 07 · 12 · 23 · 34 · 55");
   expect(chamadas.registros).toBe(0);
   await page.locator("#botao-confirmar-registro").click();
-  await expect(page.locator("#resumo-previsao")).toContainText("seleção ativa");
+  await expect(page.locator("#resumo-previsao")).toContainText(
+    "Seleção registrada como ativa para o concurso 3070",
+  );
   await expect(page.locator("#mensagem-selecao")).toContainText("Nenhuma combinação foi gravada");
   expect(chamadas.registros).toBe(1);
   expect(chamadas.corpoRegistro).toEqual({ id_configuracao_selecao: 1 });
   const celulas = page.locator("#corpo-previsoes tr").first().locator("td");
   await expect(celulas).toHaveCount(7);
-  await expect(celulas.nth(2)).toContainText("Seleção ativa");
+  await expect(celulas.nth(2)).toContainText("Registro ativo");
   await expect(celulas.nth(3)).toHaveText("01 · 07 · 12 · 23 · 34 · 55");
   await expect(celulas.nth(5)).toContainText("k 1.000000; j 0.000000");
 });
@@ -153,6 +199,65 @@ test("cancelar a confirmação não registra", async ({ page }) => {
   await expect(page.locator("#dialogo-confirmar-registro")).not.toBeVisible();
   await expect(page.locator("#mensagem-selecao")).toContainText("Nenhum dado foi gravado");
   expect(chamadas.registros).toBe(0);
+});
+
+test("confirma claramente a substituição da seleção ativa", async ({ page }) => {
+  const outra = { ...configuracao, nome: "Outra configuração", fator_k: "0.500000" };
+  await preparar(page, [
+    { id_configuracao_selecao: 1, configuracao },
+    { id_configuracao_selecao: 2, configuracao: outra },
+  ], { id_configuracao_selecao: 1, detalhe });
+  await gerarEstudo(page);
+  await expect(page.locator("#corpo-previsoes tr")).toHaveCount(1);
+  await page.locator("#botao-atualizar-previsao").click();
+  await expect(page.locator("#dialogo-confirmar-registro #registro-confirmacao")).toBeVisible();
+  await expect(page.locator("#registro-confirmacao")).toHaveText(
+    "Deseja substituir a seleção de dezenas relativa à configuração k=1,00; j=0,00 pela seleção de dezenas relativa à configuração k=0,50; j=0,00?",
+  );
+  await page.locator("#botao-confirmar-registro").click();
+  await expect(page.locator("#resumo-previsao")).toContainText(
+    "foi substituída por este estudo",
+  );
+});
+
+test("Selecionar dezenas identifica a configuração que já possui registro ativo", async ({ page }) => {
+  await preparar(page, [
+    { id_configuracao_selecao: 1, configuracao },
+  ], { id_configuracao_selecao: 1, detalhe });
+  await page.locator("#botao-previa-selecao").click();
+  await expect(page.locator("#corpo-previsoes tr")).toHaveCount(1);
+  await expect(page.locator("#corpo-previsoes tr").first()).toContainText("Registro ativo");
+  await expect(page.locator("#corpo-previsoes tr").first()).not.toContainText("Estudo não registrado");
+});
+
+test("Recarregar Reg. Ativo seleciona sua configuração e exibe o registro", async ({ page }) => {
+  const outra = { ...configuracao, nome: "Outra configuração", fator_k: "0.500000" };
+  await preparar(page, [
+    { id_configuracao_selecao: 1, configuracao },
+    { id_configuracao_selecao: 2, configuracao: outra },
+  ], { id_configuracao_selecao: 1, detalhe });
+  await expect(page.locator("#configuracao-gravada-selecao")).toHaveValue("2");
+  await page.locator("#botao-recarregar-previsoes").click();
+  await expect(page.locator("#configuracao-gravada-selecao")).toHaveValue("1");
+  await expect(page.locator("#corpo-previsoes tr").first()).toContainText("Registro ativo");
+});
+
+test("trocar configuração não recalcula dezenas e Selecionar dezenas limpa a formação", async ({ page }) => {
+  const outra = { ...configuracao, nome: "Outra configuração", fator_k: "0.500000" };
+  const chamadas = await preparar(page, [
+    { id_configuracao_selecao: 1, configuracao },
+    { id_configuracao_selecao: 2, configuracao: outra },
+  ]);
+  await gerarEstudo(page);
+  await page.getByRole("button", { name: "Formar jogos" }).click();
+  await expect(page.locator("#painel-jogos")).toBeVisible();
+  await page.locator("#configuracao-gravada-selecao").selectOption("1");
+  expect(chamadas.previas).toBe(1);
+  await expect(page.locator("#corpo-previsoes tr").first()).toContainText("Estudo não registrado");
+  await expect(page.locator("#painel-jogos")).toBeVisible();
+  await page.locator("#botao-previa-selecao").click();
+  await expect.poll(() => chamadas.previas).toBe(2);
+  await expect(page.locator("#painel-jogos")).toBeHidden();
 });
 
 test("nova configuração libera os campos para preenchimento", async ({ page }) => {
@@ -221,6 +326,20 @@ test("configura formação de jogos sem processar nem gravar", async ({ page }) 
   await expect(page.locator("#botao-iniciar-screener-jogos")).toBeEnabled();
   await expect(page.locator("#mensagem-selecao")).toContainText("sem processar combinações nem gravar dados");
   expect(chamadas.jogosPost).toBe(0);
+});
+
+test("confirmação inicia o Screener e abre imediatamente o progresso", async ({ page }) => {
+  const chamadas = await preparar(page);
+  await gerarEstudo(page);
+  await page.getByRole("button", { name: "Formar jogos" }).click();
+  await page.locator("#jogos-quantidade-solicitada").fill("1");
+  await page.locator("#jogos-valor-unitario").fill("6");
+  await page.locator("#botao-conferir-jogos").click();
+  await page.locator("#botao-iniciar-screener-jogos").click();
+  await expect(page.locator("#dialogo-previa-jogos")).not.toBeVisible();
+  await expect(page.locator("#dialogo-progresso-screener-jogos")).toBeVisible();
+  await expect.poll(() => chamadas.screenerEstudo).toBe(1);
+  await expect(page.locator("#resultado-screener-jogos")).toBeVisible();
 });
 
 test("configuração do estudo é independente da configuração superior", async ({ page }) => {

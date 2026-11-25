@@ -11,8 +11,9 @@ from msen.services import (
 
 
 class _CursorAlvo:
-    def __init__(self, ativo=True, dezenas=range(1, 8)):
+    def __init__(self, ativo=True, encerrado=False, dezenas=range(1, 8)):
         self.ativo = ativo
+        self.encerrado = encerrado
         self.dezenas = tuple(dezenas)
         self.consulta = ""
 
@@ -20,16 +21,17 @@ class _CursorAlvo:
     def __exit__(self, *_): return False
     def execute(self, consulta, _parametros): self.consulta = consulta
     def fetchone(self):
-        return (self.ativo,) if "registro_ativo" in self.consulta else None
+        return (self.ativo, self.encerrado) if "registro_ativo" in self.consulta else None
     def fetchall(self): return tuple((dezena,) for dezena in self.dezenas)
 
 
 class _ConexaoAlvo:
-    def __init__(self, ativo=True, dezenas=range(1, 8)):
+    def __init__(self, ativo=True, encerrado=False, dezenas=range(1, 8)):
         self.ativo = ativo
+        self.encerrado = encerrado
         self.dezenas = dezenas
 
-    def cursor(self): return _CursorAlvo(self.ativo, self.dezenas)
+    def cursor(self): return _CursorAlvo(self.ativo, self.encerrado, self.dezenas)
 
 
 class CombinacoesSelecaoDezenasTest(unittest.TestCase):
@@ -42,6 +44,18 @@ class CombinacoesSelecaoDezenasTest(unittest.TestCase):
         with self.assertRaises(ErroCombinacoesSelecao) as inativa:
             validar_combinacoes_alvo_ativo(_ConexaoAlvo(ativo=False), 9, jogo)
         self.assertEqual("SELECAO_NAO_ATIVA", inativa.exception.codigo)
+        with self.assertRaises(ErroCombinacoesSelecao) as encerrada:
+            validar_combinacoes_alvo_ativo(
+                _ConexaoAlvo(encerrado=True), 9, jogo
+            )
+        self.assertEqual("SELECAO_ENCERRADA", encerrada.exception.codigo)
+        self.assertEqual(
+            set(range(1, 8)),
+            validar_combinacoes_alvo_ativo(
+                _ConexaoAlvo(encerrado=True), 9, jogo,
+                permitir_encerrado=True,
+            ),
+        )
         with self.assertRaises(ErroCombinacoesSelecao) as divergente:
             validar_combinacoes_alvo_ativo(
                 _ConexaoAlvo(dezenas=range(1, 6)), 9, jogo

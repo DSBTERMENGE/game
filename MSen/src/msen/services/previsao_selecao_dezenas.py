@@ -11,6 +11,7 @@ from msen.database.pesquisa_selecao_repository import (
     AlvoPesquisaEntrada,
     AvaliacaoDezenaPesquisaEntrada,
     ConfiguracaoSelecaoPersistida,
+    ErroRepositorioPesquisaSelecao,
     RepositorioPesquisaSelecao,
 )
 from msen.modelos import ResultadoEntrada
@@ -104,12 +105,17 @@ def ativar_previsao_futura(
                 raise ValueError("A previsão não possui um concurso-alvo para ativar.")
             id_alvo, concurso = alvo
             cursor.execute(
-                "SELECT id_alvo_selecao FROM alvos_pesquisa_selecao "
+                "SELECT id_alvo_selecao,encerrado FROM alvos_pesquisa_selecao "
                 "WHERE numero_concurso_alvo=%s AND registro_ativo "
                 "AND id_alvo_selecao<>%s FOR UPDATE",
                 (concurso, id_alvo),
             )
             anterior = cursor.fetchone()
+            if anterior and anterior[1]:
+                raise ErroRepositorioPesquisaSelecao(
+                    "SELECAO_ENCERRADA",
+                    "A seleção ativa deste concurso foi encerrada com combinações registradas e não pode ser substituída.",
+                )
             cursor.execute(
                 "UPDATE alvos_pesquisa_selecao SET registro_ativo=FALSE,"
                 "substituido_em=CURRENT_TIMESTAMP "
@@ -138,6 +144,7 @@ class DetalhePrevisao:
     classe_acerto: int | None
     quantidade_combinacoes_brutas: int
     motivo: str | None
+    encerrado: bool
 
 
 def detalhar_previsao(
@@ -152,7 +159,7 @@ def detalhar_previsao(
                 "FILTER (WHERE d.retornada),ARRAY[]::SMALLINT[]),"
                 "a.quantidade_aprovada,a.quantidade_retornada,a.quantidade_acertos,"
                 "a.classe_acerto,a.quantidade_combinacoes_brutas,"
-                "a.motivo "
+                "a.motivo,a.encerrado "
                 "FROM alvos_pesquisa_selecao a "
                 "JOIN execucoes_pesquisa_selecao e "
                 "ON e.id_execucao_selecao=a.id_execucao_selecao "
@@ -169,7 +176,7 @@ def detalhar_previsao(
                 dezenas_retornadas=tuple(linha[4]), quantidade_aprovada=linha[5],
                 quantidade_retornada=linha[6], quantidade_acertos=linha[7],
                 classe_acerto=linha[8], quantidade_combinacoes_brutas=linha[9],
-                motivo=linha[10],
+                motivo=linha[10], encerrado=linha[11],
             ) for linha in cursor.fetchall())
 
 

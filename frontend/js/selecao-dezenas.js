@@ -28,9 +28,12 @@ const e = Object.fromEntries([
   "screener-total-aprovado", "screener-estado-lista",
   "botao-relatorio-detalhado-screener", "dialogo-relatorio-detalhado-screener",
   "corpo-relatorio-detalhado-screener",
+  "dialogo-confirmar-combinacoes", "encerramento-configuracao",
+  "encerramento-concurso", "encerramento-quantidade", "botao-confirmar-combinacoes",
   "botao-registrar-selecao", "botao-exportar-selecao",
   "screener-tabela-aprovadas", "screener-corpo-aprovadas",
-  "dialogo-confirmar-registro", "registro-configuracao", "registro-concurso",
+  "dialogo-aviso-registro", "mensagem-aviso-registro",
+  "dialogo-confirmar-registro", "registro-confirmacao", "registro-configuracao", "registro-concurso",
   "registro-corte", "registro-quantidade", "registro-dezenas", "registro-combinacoes",
   "botao-cancelar-registro", "botao-confirmar-registro",
   "dialogo-confirmar-configuracao", "titulo-confirmar-configuracao",
@@ -224,27 +227,30 @@ function renderizarPrevisoesRegistradas(detalhes) {
   );
   const parametros = itemConfiguracao
     ? descricaoParametros(itemConfiguracao.configuracao) : "—";
-  const itens = estudoAtual ? [estudoAtual, ...detalhes] : detalhes;
+  const itens = estudoAtual ? [estudoAtual] : detalhes;
   for (const item of itens) {
     const linha = document.createElement("tr");
     linha.append(td(item.numero_concurso_alvo), td(item.numero_concurso_corte),
       td(item.tipo_origem === "ESTUDO"
         ? "Estudo não registrado"
-        : `Seleção ativa — ${rotuloSituacao(item.situacao).toLowerCase()}`),
+        : item.encerrado
+          ? "Registro encerrado"
+          : `Registro ativo — ${rotuloSituacao(item.situacao).toLowerCase()}`),
       td(formatarDezenas(item.dezenas_retornadas)),
       td(item.quantidade_retornada), td(parametros));
     linha.className = item.tipo_origem === "ESTUDO"
       ? "selecao-tabela__estudo" : "selecao-tabela__ativa";
     const acao = td("");
-    acao.replaceChildren(criarBotaoAlvo(item));
+    acao.replaceChildren(criarBotaoAlvo({
+      ...item,
+      configuracao: itemConfiguracao?.configuracao || null,
+    }));
     linha.append(acao);
     e.corpo_previsoes.append(linha);
   }
   e.resumo_previsao.textContent = estudoAtual
     ? "Estudo atual exibido sem registro. Use Formar jogos para avaliar suas combinações."
-    : (detalhes.length
-      ? "Esta configuração corresponde à seleção ativa indicada na tabela."
-      : "Esta configuração não corresponde à seleção ativa do concurso.");
+    : (detalhes.length ? "" : "Esta configuração não corresponde à seleção ativa do concurso.");
 }
 
 function limparFluxoPosterior() {
@@ -276,6 +282,26 @@ async function carregarPrevisoesRegistradas() {
   renderizarPrevisoesRegistradas(dados.detalhes || []);
 }
 
+async function recarregarRegistroAtivo() {
+  const consultas = await Promise.all(configuracoes.map(async (item) => {
+    const dados = await respostaJson(await fetch(
+      `/api/selecao-dezenas/configuracoes/${item.id_configuracao_selecao}/previsoes`,
+    ));
+    const detalhes = dados.detalhes || [];
+    return detalhes.length ? { item, detalhes } : null;
+  }));
+  const ativa = consultas.filter(Boolean).sort(
+    (a, b) => Number(b.detalhes[0].numero_concurso_alvo) - Number(a.detalhes[0].numero_concurso_alvo),
+  )[0];
+  if (!ativa) throw new Error("Nenhum registro ativo foi encontrado.");
+  estudoAtual = null;
+  limparFluxoPosterior();
+  e.configuracao_gravada_selecao.value = String(ativa.item.id_configuracao_selecao);
+  preencherConfiguracao(ativa.item.configuracao);
+  renderizarPrevisoesRegistradas(ativa.detalhes);
+  mensagem(`Registro ativo do concurso ${ativa.detalhes[0].numero_concurso_alvo} recarregado.`, "sucesso");
+}
+
 function alternarTabelaPrevisoes() {
   const expandida = !e.tabela_previsoes.hidden;
   e.tabela_previsoes.hidden = expandida;
@@ -287,7 +313,10 @@ function alternarTabelaPrevisoes() {
 }
 
 async function calcularPrevia() {
-  const corpo = { configuracao: configuracaoFormulario() };
+  const configuracaoUsada = configuracaoFormulario();
+  const idConfiguracaoUsada = Number(e.configuracao_gravada_selecao.value);
+  const corpo = { configuracao: configuracaoUsada };
+  limparFluxoPosterior();
   const inicio = Number(e.backtest_inicial.value);
   if (Number.isInteger(inicio)) corpo.concurso_inicial = inicio;
   const dados = await respostaJson(await fetch("/api/selecao-dezenas/previa", {
@@ -295,8 +324,18 @@ async function calcularPrevia() {
   }));
   const analise = dados.analise_configuracao;
   descartarEstudoAtual();
+  let registroAtivo = null;
+  if (Number.isInteger(idConfiguracaoUsada) && idConfiguracaoUsada > 0 && analise) {
+    const registrados = await respostaJson(await fetch(
+      `/api/selecao-dezenas/configuracoes/${idConfiguracaoUsada}/previsoes`,
+    ));
+    registroAtivo = (registrados.detalhes || []).find(
+      (item) => item.numero_concurso_alvo === analise.concurso_alvo,
+    ) || null;
+    previsoesRegistradasAtuais = registrados.detalhes || [];
+  }
   if (analise) {
-    estudoAtual = {
+    estudoAtual = registroAtivo ? null : {
       tipo_origem: "ESTUDO",
       id_alvo_selecao: null,
       numero_concurso_alvo: analise.concurso_alvo,
@@ -305,7 +344,10 @@ async function calcularPrevia() {
       dezenas_retornadas: [...analise.dezenas_retornadas],
       quantidade_retornada: analise.quantidade_retornada,
       quantidade_combinacoes_brutas: analise.quantidade_combinacoes,
-      configuracao_nome: configuracaoFormulario().nome,
+      id_configuracao_selecao: Number.isInteger(idConfiguracaoUsada) && idConfiguracaoUsada > 0
+        ? idConfiguracaoUsada : null,
+      configuracao: configuracaoUsada,
+      configuracao_nome: configuracaoUsada.nome,
     };
   }
   renderizarPrevisoesRegistradas(previsoesRegistradasAtuais);
@@ -314,7 +356,9 @@ async function calcularPrevia() {
     ? `Dados analíticos da configuração: último concurso cadastrado ${analise.concurso_corte}; concurso-alvo ${analise.concurso_alvo}; ${analise.quantidade_aprovada.toLocaleString("pt-BR")} dezenas aprovadas; ${analise.quantidade_retornada.toLocaleString("pt-BR")} dezenas retornadas (${formatarDezenas(analise.dezenas_retornadas)}); ${Number(analise.quantidade_combinacoes).toLocaleString("pt-BR")} combinações de seis. Esta análise é momentânea e não foi armazenada.`
     : "Dados analíticos da configuração indisponíveis: não existem resultados cadastrados.";
   if (analise) e.botao_atualizar_previsao.textContent = `Registrar dezenas para o concurso ${analise.concurso_alvo}`;
-  mensagem("Teste concluído com a configuração em elaboração. Nenhuma configuração ou seleção foi salva.", "sucesso");
+  mensagem(registroAtivo
+    ? `A configuração corresponde ao registro ativo do concurso ${registroAtivo.numero_concurso_alvo}.`
+    : "Teste concluído com a configuração em elaboração. Nenhuma configuração ou seleção foi salva.", "sucesso");
 }
 
 function abrirConfirmacaoConfiguracao() {
@@ -358,9 +402,7 @@ const fluxoConfiguracao = criarFluxoCadastroConfirmado({
 
 function novaConfiguracao() {
   if (!confirmarDescarteConfiguracao()) return;
-  descartarEstudoAtual();
   iniciarNovaConfiguracao();
-  renderizarPrevisoesRegistradas([]);
   mensagem("Nova configuração iniciada. Nenhum dado foi gravado.");
   mensagemConfiguracao("Nova configuração em elaboração. Nenhum dado foi gravado.");
 }
@@ -404,6 +446,13 @@ function descricaoParametros(configuracao) {
   return `k ${configuracao.fator_k}; j ${configuracao.fator_j}`;
 }
 
+function descricaoParametrosConfirmacao(configuracao) {
+  const formatar = (valor) => Number(valor).toLocaleString("pt-BR", {
+    minimumFractionDigits: 2, maximumFractionDigits: 2,
+  });
+  return `k=${formatar(configuracao.fator_k)}; j=${formatar(configuracao.fator_j)}`;
+}
+
 function criarBotaoAlvo(item) {
   const botao = document.createElement("button"); botao.type = "button"; botao.textContent = "Formar jogos";
   botao.disabled = item.quantidade_retornada < 6;
@@ -411,16 +460,38 @@ function criarBotaoAlvo(item) {
   return botao;
 }
 
+async function buscarSelecaoAtivaDoConcurso(numeroConcurso) {
+  const consultas = await Promise.all(configuracoes.map(async (item) => {
+    const dados = await respostaJson(await fetch(
+      `/api/selecao-dezenas/configuracoes/${item.id_configuracao_selecao}/previsoes`,
+    ));
+    const selecao = (dados.detalhes || []).find(
+      (detalhe) => detalhe.numero_concurso_alvo === numeroConcurso,
+    );
+    return selecao ? { item, selecao } : null;
+  }));
+  return consultas.find(Boolean) || null;
+}
+
 async function abrirConfirmacaoRegistro() {
-  const idConfiguracao = Number(e.configuracao_gravada_selecao.value);
-  if (!Number.isInteger(idConfiguracao) || idConfiguracao <= 0) {
-    throw new Error("Salve a configuração antes de registrar uma seleção.");
-  }
   if (!estudoAtual) {
-    throw new Error("Gere primeiro uma seleção de dezenas para salvar.");
+    e.mensagem_aviso_registro.textContent = "Gere primeiro uma seleção de dezenas para salvar.";
+    e.dialogo_aviso_registro.showModal();
+    return;
   }
-  const configuracao = configuracaoFormulario();
+  const idConfiguracao = Number(estudoAtual.id_configuracao_selecao);
+  if (!Number.isInteger(idConfiguracao) || idConfiguracao <= 0) {
+    e.mensagem_aviso_registro.textContent = "Salve a configuração usada no estudo e selecione as dezenas novamente antes de registrar.";
+    e.dialogo_aviso_registro.showModal();
+    return;
+  }
+  const configuracao = estudoAtual.configuracao;
+  const ativa = await buscarSelecaoAtivaDoConcurso(estudoAtual.numero_concurso_alvo);
   solicitacaoRegistro = { idConfiguracao, configuracao };
+  const parametrosNovos = descricaoParametrosConfirmacao(configuracao);
+  e.registro_confirmacao.textContent = ativa
+    ? `Deseja substituir a seleção de dezenas relativa à configuração ${descricaoParametrosConfirmacao(ativa.item.configuracao)} pela seleção de dezenas relativa à configuração ${parametrosNovos}?`
+    : `Deseja salvar a seleção de dezenas relativa à configuração ${parametrosNovos}?`;
   e.registro_configuracao.textContent = configuracao.nome;
   e.registro_concurso.textContent = estudoAtual.numero_concurso_alvo;
   e.registro_corte.textContent = estudoAtual.numero_concurso_corte;
@@ -449,10 +520,10 @@ async function confirmarRegistro() {
   const conferencia = dados.conferencia.previsoes_conferidas > 0
     ? ` ${dados.conferencia.previsoes_conferidas} seleção(ões) anterior(es) também foi(foram) conferida(s).`
     : "";
-  e.resumo_previsao.textContent = `${registro}${conferencia}`;
   estudoAtual = null;
   limparFluxoPosterior();
   renderizarPrevisoesRegistradas(detalhes.detalhes);
+  e.resumo_previsao.textContent = `${registro}${conferencia}`;
   mensagem(`Seleção ativa do concurso ${nova.concurso_alvo_inicial} registrada com ${detalhes.detalhes[0]?.quantidade_retornada ?? 0} dezenas. Nenhuma combinação foi gravada.`, "sucesso");
 }
 
@@ -600,6 +671,8 @@ async function selecionarAlvoJogos(item) {
   previaJogos.dezenas = [...previaJogos.dezenas].sort((a, b) => Number(a) - Number(b));
   e.painel_jogos.hidden = false;
   previaJogos.tipo_origem = estudo ? "ESTUDO" : "REGISTRO";
+  previaJogos.encerrado = Boolean(item.encerrado);
+  previaJogos.configuracao = item.configuracao || configuracaoFormulario();
   previaJogos.configuracao_nome = item.configuracao_nome || configuracaoFormulario().nome;
   previaJogos.concurso = item.numero_concurso_alvo;
   e.jogos_origem_concurso.textContent = item.numero_concurso_alvo;
@@ -744,8 +817,8 @@ function renderizarResultadoScreener(resultado) {
     item.textContent = `${indice + 1}- ${formatarDezenas(combinacao)}`;
     e.screener_corpo_aprovadas.append(item);
   });
-  e.botao_registrar_selecao.disabled = aprovadas.length === 0;
-  e.botao_exportar_selecao.disabled = aprovadas.length === 0;
+  e.botao_registrar_selecao.disabled = aprovadas.length === 0 || Boolean(previaJogos?.encerrado);
+  e.botao_exportar_selecao.disabled = true;
   if (previaJogos?.tipo_origem === "ESTUDO") {
     e.botao_registrar_selecao.disabled = true;
     e.botao_exportar_selecao.disabled = true;
@@ -760,6 +833,8 @@ function renderizarResultadoScreener(resultado) {
   }
   if (previaJogos?.tipo_origem === "ESTUDO" && aprovadas.length > 0) {
     e.screener_estado_lista.textContent = "Resultado de estudo. Para salvar ou exportar estas combinações, registre primeiro as dezenas como seleção ativa e execute novamente o Screener.";
+  } else if (previaJogos?.encerrado && aprovadas.length > 0) {
+    e.screener_estado_lista.textContent = "Esta seleção está encerrada e não permite registrar novas combinações.";
   }
   e.resultado_screener_jogos.scrollIntoView({ behavior: "smooth", block: "center" });
 }
@@ -774,10 +849,37 @@ async function registrarSelecaoAprovada() {
     },
   ));
   e.botao_registrar_selecao.textContent = "Combinações registradas";
-  mensagem(`${Number(resultado.quantidade_combinacoes).toLocaleString("pt-BR")} combinações registradas para o concurso-alvo.`, "sucesso");
+  e.botao_exportar_selecao.disabled = false;
+  if (previaJogos) previaJogos.encerrado = true;
+  try {
+    await exportarSelecaoAprovada({ automatica: true });
+    mensagem(`${Number(resultado.quantidade_combinacoes).toLocaleString("pt-BR")} combinações registradas. A seleção foi encerrada e o arquivo Excel foi gerado.`, "sucesso");
+  } catch (erro) {
+    mensagem(`${Number(resultado.quantidade_combinacoes).toLocaleString("pt-BR")} combinações registradas e seleção encerrada. O download do Excel falhou: ${erro.message}. Use Gerar arquivo Excel para tentar novamente.`, "erro");
+  }
 }
 
-async function exportarSelecaoAprovada() {
+function abrirConfirmacaoCombinacoes() {
+  if (!combinacoesAprovadasScreener.length) {
+    throw new Error("Não existem combinações aprovadas para registrar.");
+  }
+  if (previaJogos?.tipo_origem !== "REGISTRO" || !alvoJogos) {
+    throw new Error("Somente combinações do registro ativo podem ser registradas.");
+  }
+  e.encerramento_configuracao.textContent = descricaoParametrosConfirmacao(
+    previaJogos.configuracao || configuracaoFormulario(),
+  );
+  e.encerramento_concurso.textContent = previaJogos.concurso;
+  e.encerramento_quantidade.textContent = combinacoesAprovadasScreener.length.toLocaleString("pt-BR");
+  e.dialogo_confirmar_combinacoes.showModal();
+}
+
+async function confirmarCombinacoes() {
+  e.dialogo_confirmar_combinacoes.close("confirmado");
+  await registrarSelecaoAprovada();
+}
+
+async function exportarSelecaoAprovada({ automatica = false } = {}) {
   if (!combinacoesAprovadasScreener.length) throw new Error("Não existem combinações aprovadas para exportar.");
   const resposta = await fetch(
     `/api/selecao-dezenas/alvos/${alvoJogos}/selecao-aprovada/excel`, {
@@ -792,7 +894,7 @@ async function exportarSelecaoAprovada() {
   link.download = `selecao_concurso_${previaJogos.concurso}.xlsx`;
   link.click();
   URL.revokeObjectURL(endereco);
-  mensagem("Arquivo Excel gerado e enviado para a pasta de downloads.", "sucesso");
+  if (!automatica) mensagem("Arquivo Excel gerado e enviado para a pasta de downloads.", "sucesso");
 }
 
 function abrirRelatorioDetalhadoScreener() {
@@ -868,15 +970,12 @@ async function iniciarScreenerJogos() {
 async function proteger(acao) { try { await acao(); } catch (erro) { mensagem(erro.message, "erro"); } }
 
 e.botao_relatorio_detalhado_screener.addEventListener("click", abrirRelatorioDetalhadoScreener);
-e.botao_registrar_selecao.addEventListener("click", () => proteger(registrarSelecaoAprovada));
+e.botao_registrar_selecao.addEventListener("click", () => proteger(abrirConfirmacaoCombinacoes));
+e.botao_confirmar_combinacoes.addEventListener("click", () => proteger(confirmarCombinacoes));
 e.botao_exportar_selecao.addEventListener("click", () => proteger(exportarSelecaoAprovada));
 e.form_configuracao_selecao.addEventListener("input", (evento) => {
   if ([e.selecao_fator_k, e.selecao_fator_j].includes(evento.target)) {
     atualizarNomeAutomatico();
-    if (estudoAtual) {
-      descartarEstudoAtual();
-      renderizarPrevisoesRegistradas(previsoesRegistradasAtuais);
-    }
   }
   registrarAlteracaoConfiguracao();
 });
@@ -889,16 +988,13 @@ e.configuracao_gravada_selecao.addEventListener("change", () => proteger(async (
     e.configuracao_gravada_selecao.value = configuracaoSelecionadaAnterior;
     return;
   }
-  descartarEstudoAtual();
   const item = configuracoes.find((config) => String(config.id_configuracao_selecao) === e.configuracao_gravada_selecao.value);
   if (item) {
     removerOpcaoNovaTemporaria();
     preencherConfiguracao(item.configuracao);
-    await carregarPrevisoesRegistradas();
-    mensagem("Configuração salva carregada somente para leitura.");
+    mensagem("Configuração carregada. Pressione Selecionar dezenas para executar uma nova seleção.");
   } else {
     iniciarNovaConfiguracao();
-    renderizarPrevisoesRegistradas([]);
     mensagem("Nova configuração iniciada. Nenhum dado foi gravado.");
   }
 }));
@@ -924,7 +1020,7 @@ e.dialogo_confirmar_configuracao.addEventListener("close", () => {
   mensagem("Salvamento cancelado. Nenhuma configuração foi criada.");
 });
 e.botao_atualizar_previsao.addEventListener("click", () => proteger(abrirConfirmacaoRegistro));
-e.botao_recarregar_previsoes.addEventListener("click", () => proteger(carregarPrevisoesRegistradas));
+e.botao_recarregar_previsoes.addEventListener("click", () => proteger(recarregarRegistroAtivo));
 e.botao_expandir_previsoes.addEventListener("click", alternarTabelaPrevisoes);
 e.cabecalho_registros_screener.addEventListener("dblclick", (evento) => {
   if (evento.target.closest("button")) return;

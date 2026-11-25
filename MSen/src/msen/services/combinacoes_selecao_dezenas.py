@@ -93,6 +93,18 @@ def persistir_combinacoes_aprovadas(
                 "UPDATE lotes_jogos_selecao SET estado='CONCLUIDO',"
                 "concluido_em=CURRENT_TIMESTAMP WHERE id_lote_jogos=%s", (id_lote,),
             )
+            cursor.execute(
+                "UPDATE alvos_pesquisa_selecao SET encerrado=TRUE,"
+                "encerrado_em=CURRENT_TIMESTAMP "
+                "WHERE id_alvo_selecao=%s AND registro_ativo AND NOT encerrado "
+                "RETURNING id_alvo_selecao",
+                (id_alvo_selecao,),
+            )
+            if cursor.fetchone() is None:
+                raise ErroCombinacoesSelecao(
+                    "SELECAO_NAO_ENCERRADA",
+                    "Não foi possível encerrar a seleção ativa do concurso.",
+                )
     return RelatorioPersistenciaCombinacoes(id_lote, id_alvo_selecao, len(jogos))
 
 
@@ -100,6 +112,8 @@ def validar_combinacoes_alvo_ativo(
     conexao: psycopg.Connection,
     id_alvo_selecao: int,
     combinacoes: Iterable[Iterable[int]],
+    *,
+    permitir_encerrado: bool = False,
 ) -> set[int]:
     """Confirma que os jogos vieram da seleção atualmente ativa."""
     if type(id_alvo_selecao) is not int or id_alvo_selecao <= 0:
@@ -109,7 +123,7 @@ def validar_combinacoes_alvo_ativo(
     jogos = normalizar_combinacoes_aprovadas(combinacoes)
     with conexao.cursor() as cursor:
         cursor.execute(
-            "SELECT registro_ativo FROM alvos_pesquisa_selecao "
+            "SELECT registro_ativo,encerrado FROM alvos_pesquisa_selecao "
             "WHERE id_alvo_selecao=%s FOR SHARE",
             (id_alvo_selecao,),
         )
@@ -123,6 +137,11 @@ def validar_combinacoes_alvo_ativo(
             "SELECAO_NAO_ATIVA",
             "As combinações pertencem a um estudo ou a uma seleção substituída. "
             "Registre primeiro essas dezenas como seleção ativa do concurso.",
+        )
+    if alvo[1] and not permitir_encerrado:
+        raise ErroCombinacoesSelecao(
+            "SELECAO_ENCERRADA",
+            "A seleção do concurso já foi encerrada com combinações registradas.",
         )
     dezenas_alvo = set(_dezenas_retornadas_do_alvo(conexao, id_alvo_selecao))
     if any(not set(jogo).issubset(dezenas_alvo) for jogo in jogos):

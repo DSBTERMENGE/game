@@ -36,6 +36,7 @@ test("javascript usa os endpoints da API e prepara jogos sem gravação", () => 
   assert.match(javascript, /Dados analíticos da configuração/);
   assert.match(javascript, /Esta análise é momentânea e não foi armazenada/);
   assert.match(html, /id="dialogo-confirmar-registro"/);
+  assert.match(html, /id="registro-confirmacao"/);
   assert.match(html, /id="dialogo-confirmar-configuracao"/);
   assert.match(html, /Nenhuma configuração será criada até sua confirmação/);
   assert.match(html, /Confirmar e salvar/);
