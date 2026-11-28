@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Integração CEF — Game Analysis</title>
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/navegacao.css">
+    <link rel="stylesheet" href="css/integracao-cef.css">
+  </head>
+  <body>
+    <header class="barra-navegacao">
+      <a class="marca marca--compacta" href="/" aria-label="Game Analysis">GA</a>
+      <a class="navegacao-link" href="/">Painel</a>
+      <details class="navegacao-menu"><summary>Cadastros</summary><nav aria-label="Cadastros"><a href="/grupos-padroes.html">Grupo</a><a href="/padroes.html">Padrões</a></nav></details>
+      <a class="navegacao-link" href="/distribuicoes.html">Distribuições</a>
+      <a class="navegacao-link" href="/screener.html">Preparação do Screener</a>
+      <a class="navegacao-link" href="/validacao-nova.html">Validação e auditoria</a>
+      <a class="navegacao-link" href="/frequencias.html">Frequência das dezenas</a>
+      <a class="navegacao-link" href="/selecao-dezenas.html">Seleção de dezenas</a>
+      <a class="navegacao-link" href="/integracao-cef.html" aria-current="page">Integração CEF</a>
+      <a class="navegacao-link" href="/gestao-desenvolvimento.html">Gestão do desenvolvimento</a>
+      <a class="navegacao-link" href="/ajuda.html">Ajuda</a>
+    </header>
+
+    <main class="pagina-conteudo integracao-cef-pagina">
+      <header class="integracao-cef-topo">
+        <div><h1>Integração CEF</h1><p>Parâmetros operacionais atuais para estudo e envio assistido.</p></div>
+      </header>
+
+      <section class="integracao-cef-bloco" aria-labelledby="titulo-parametros-cef">
+        <header><h2 id="titulo-parametros-cef">Parâmetros atuais</h2><p id="estado-parametros-cef" role="status" aria-live="polite">Carregando…</p></header>
+        <form id="form-parametros-cef">
+          <label class="campo-portal">Endereço oficial do portal<input id="cef-url-portal" type="url" maxlength="500" placeholder="https://…" required></label>
+          <label class="campo-compacto">Valor mínimo (R$)<input id="cef-valor-minimo" type="number" min="0" step="0.01"></label>
+          <label class="campo-compacto">Limite/operação (R$)<input id="cef-limite-operacao" type="number" min="0.01" step="0.01"></label>
+          <label class="campo-compacto">Limite diário (R$)<input id="cef-limite-diario" type="number" min="0.01" step="0.01"></label>
+          <label class="campo-compacto">Máx. jogos/remessa<input id="cef-maximo-jogos" type="number" min="1" max="10000" value="50" required></label>
+          <div class="integracao-cef-acoes campo-salvar">
+            <button id="botao-salvar-parametros-cef" type="submit">Salvar parâmetros</button>
+          </div>
+          <label class="campo-compacto campo-espera">Espera entre ações (s)<input id="cef-espera" type="number" min="1" max="600" value="30" required></label>
+          <label class="campo-compacto">Máx. tentativas<input id="cef-tentativas" type="number" min="1" max="10" value="3" required></label>
+          <label class="campo-data">Conferido em<input id="cef-conferida-em" type="datetime-local"></label>
+          <label class="campo-fonte">Fonte da conferência<input id="cef-fonte" type="text" maxlength="500" placeholder="Página oficial, comunicado ou outra fonte"></label>
+          <label class="campo-preco-seis">Preço do jogo de 6 dezenas (R$)<input id="cef-preco-seis" type="number" min="0.01" step="0.01" required></label>
+        </form>
+      </section>
+
+      <section class="integracao-cef-bloco" aria-labelledby="titulo-custo-concurso-cef">
+        <header><h2 id="titulo-custo-concurso-cef">Custo do concurso</h2><p id="estado-custo-concurso-cef" role="status" aria-live="polite">Selecione abaixo as combinações registradas.</p></header>
+        <div id="resumo-custo-concurso-cef" class="integracao-cef-resumo integracao-cef-custo-resumo" hidden></div>
+        <div id="tabela-custo-concurso-cef" class="integracao-cef-tabela" hidden>
+          <table>
+            <thead><tr><th>Descrição</th><th>Envios</th><th>Combinações</th><th>Custo</th></tr></thead>
+            <tbody id="corpo-custo-concurso-cef"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="integracao-cef-bloco" aria-labelledby="titulo-envio-apostas-cef">
+        <header><h2 id="titulo-envio-apostas-cef">Envio de apostas</h2><p id="estado-envio-apostas-cef" role="status" aria-live="polite">Carregando combinações registradas…</p></header>
+        <div class="integracao-cef-remessas-acoes">
+          <label>Combinações registradas<select id="cef-lote-jogos"><option value="">Selecione um lote encerrado</option></select></label>
+          <button id="botao-enviar-apostas-cef" type="button">Enviar apostas</button>
+        </div>
+        <p class="integracao-cef-aviso">Antes do envio, o sistema verificará os parâmetros, as combinações pendentes, os limites operacionais, a pasta de comprovantes e, por último, a conexão com o portal oficial.</p>
+      </section>
+
+      <section class="integracao-cef-bloco" aria-labelledby="titulo-conferencia-cef">
+        <header><h2 id="titulo-conferencia-cef">Conferência e relatórios</h2><p id="estado-conferencia-cef" role="status" aria-live="polite">Selecione um lote com remessas confirmadas.</p></header>
+        <div class="integracao-cef-relatorio-acoes">
+          <button id="botao-conferir-cef" type="button">Conferir resultado</button>
+          <label>Exibição<select id="cef-filtro-relatorio"><option value="todos">Todos</option><option value="maior_3">Maior que 3</option></select></label>
+          <button id="botao-relatorio-cef" type="button">Gerar relatório</button>
+          <button id="botao-pdf-cef" type="button">Gerar PDF</button>
+        </div>
+        <div id="resumo-conferencia-cef" class="integracao-cef-resumo-acertos" hidden></div>
+        <div id="tabela-conferencia-cef" class="integracao-cef-tabela" hidden>
+          <table><thead><tr><th>Remessa</th><th>Jogo</th><th>Combinação</th><th>Acertos</th><th>Identificação externa</th></tr></thead><tbody id="corpo-conferencia-cef"></tbody></table>
+        </div>
+      </section>
+    </main>
+
+    <dialog id="modal-validacao-envio-cef" class="integracao-cef-modal">
+      <form method="dialog">
+        <header><div><small>VERIFICAÇÃO ANTES DO ENVIO</small><h2 id="titulo-modal-validacao-envio-cef">Validando envio de apostas</h2></div><button value="cancel" aria-label="Fechar">×</button></header>
+        <p id="mensagem-validacao-envio-cef">Aguarde enquanto os dados são verificados.</p>
+        <ul id="itens-validacao-envio-cef" class="integracao-cef-lista-validacao" hidden></ul>
+        <footer><button value="cancel">Fechar</button></footer>
+      </form>
+    </dialog>
+    <dialog id="modal-confirmacao-envio-cef" class="integracao-cef-modal">
+      <form method="dialog">
+        <header><div><small>CONFIRMAÇÃO DO ENVIO</small><h2>Confirmar envio de apostas</h2></div><button value="cancel" aria-label="Fechar">×</button></header>
+        <p id="mensagem-confirmacao-envio-cef">Confira os dados antes de prosseguir.</p>
+        <dl>
+          <div><dt>Concurso-alvo</dt><dd id="confirmacao-concurso-cef">—</dd></div>
+          <div><dt>Grupos completos</dt><dd id="confirmacao-grupos-completos-cef">—</dd></div>
+          <div><dt>Grupo parcial</dt><dd id="confirmacao-grupo-parcial-cef">—</dd></div>
+          <div><dt>Total de apostas</dt><dd id="confirmacao-total-apostas-cef">—</dd></div>
+          <div><dt>Custo previsto</dt><dd id="confirmacao-custo-cef">—</dd></div>
+        </dl>
+        <ul id="avisos-confirmacao-envio-cef" class="integracao-cef-lista-validacao" hidden></ul>
+        <footer><button value="cancel">Cancelar</button><button id="confirmar-envio-apostas-cef" type="button">Confirmar envio</button></footer>
+      </form>
+    </dialog>
+    <dialog id="modal-progresso-envio-cef" class="integracao-cef-modal">
+      <form method="dialog">
+        <header><div><small>PROCESSAMENTO SEQUENCIAL</small><h2>Envio de apostas</h2></div></header>
+        <p id="etapa-progresso-envio-cef">Preparando o primeiro grupo…</p>
+        <progress id="barra-progresso-envio-cef" max="1" value="0"></progress>
+        <p id="numeros-progresso-envio-cef">0 de 0 grupos confirmados</p>
+        <p id="erro-progresso-envio-cef" class="estado-erro" hidden></p>
+        <section id="confirmacao-comprovante-cef" hidden>
+          <p>Após a confirmação e o pagamento no portal, selecione o comprovante oficial em PDF. O próximo grupo somente será liberado se todas as apostas corresponderem ao grupo atual.</p>
+          <input id="arquivo-comprovante-cef" type="file" accept="application/pdf,.pdf">
+          <button id="importar-comprovante-cef" type="button">Confirmar pelo comprovante</button>
+          <p id="estado-comprovante-cef"></p>
+        </section>
+        <footer><button id="fechar-progresso-envio-cef" value="cancel" disabled>Fechar</button></footer>
+      </form>
+    </dialog>
+    <script type="module" src="js/navegacao.js"></script>
+    <script type="module" src="js/integracao-cef.js"></script>
+  </body>
+</html>

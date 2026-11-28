@@ -690,7 +690,7 @@ async function selecionarAlvoJogos(item) {
   e.screener_corpo_aprovadas.replaceChildren();
   combinacoesAprovadasScreener = [];
   e.botao_registrar_selecao.disabled = true;
-  e.botao_registrar_selecao.textContent = "Registrar combinações";
+  e.botao_registrar_selecao.textContent = "Registrar combinações CEF";
   e.botao_exportar_selecao.disabled = true;
   e.painel_jogos.scrollIntoView({ behavior: "smooth", block: "center" });
 }

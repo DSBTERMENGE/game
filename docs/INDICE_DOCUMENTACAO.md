@@ -29,6 +29,9 @@ rascunhos, protótipos e relatórios antigos como descrição atual do sistema.
 | Quantidade de dezenas e formação de jogos | `docs/CONTRATO_QUANTIDADE_COMBINACOES.md` |
 | Motor da formação de jogos | `docs/CONTRATO_MOTOR_FORMACAO_JOGOS.md` |
 | Integração da formação com o Screener | `docs/CONTRATO_INTEGRACAO_SCREENER_FORMACAO_JOGOS.md` |
+| Integração assistida com a CAIXA | `docs/CONTRATO_INTEGRACAO_CEF.md` |
+| API dos parâmetros da Integração CEF | `docs/API_INTEGRACAO_CEF.md` |
+| Estudo da automação assistida da CEF | `docs/ESTUDO_AUTOMACAO_CEF.md` |
 | Estudo da classificação dos jogos | `docs/ESTUDO_CLASSIFICACAO_FORMACAO_JOGOS_26_6.md` |
 | CRUD interno reutilizável do Game | `docs/CONTRATO_CRUD_INTERNO_GAME.md` |
 | Gestão do desenvolvimento | `docs/CONTRATO_GESTAO_DESENVOLVIMENTO.md` |

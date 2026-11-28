@@ -80,6 +80,32 @@ from .validacao_nova import (
     consultar_catalogo_validacao_nova_no_banco,
     validacao_nova_api,
 )
+from .integracao_cef import (
+    avancar_remessa_simulada_no_banco,
+    calcular_custo_concurso_integracao_cef_no_banco,
+    conferir_lote_integracao_cef_no_banco,
+    confirmar_remessa_simulada_no_banco,
+    criar_fotografia_real_no_banco,
+    executar_remessa_real_no_banco,
+    consultar_conferencia_integracao_cef_no_banco,
+    consultar_prontidao_modo_real_no_banco,
+    consultar_parametros_integracao_cef_no_banco,
+    executar_preenchimento_simulado_no_banco,
+    gerar_relatorio_integracao_cef_no_banco,
+    integracao_cef_api,
+    listar_lotes_elegiveis_integracao_cef_no_banco,
+    listar_remessas_simuladas_no_banco,
+    preparar_remessas_simuladas_no_banco,
+    preparar_grupos_envio_cef_no_banco,
+    salvar_parametros_integracao_cef_no_banco,
+    validar_pre_envio_integracao_cef_no_banco,
+    executar_grupo_envio_cef,
+    registrar_confirmacao_grupo_cef_no_banco,
+    processar_comprovante_grupo_cef,
+    consultar_relatorio_envios_cef_no_banco,
+)
+from msen.services.gerenciador_execucao_cef import GerenciadorExecucaoAssistidaCef
+from msen.services.gerenciador_envio_apostas_cef import GerenciadorEnvioApostasCef
 
 
 def criar_app(configuracao: Mapping[str, Any] | None = None) -> Flask:
@@ -152,6 +178,32 @@ def criar_app(configuracao: Mapping[str, Any] | None = None) -> Flask:
                 testar_colecao_dirigida_no_banco,
             )
         ),
+        CONSULTAR_PARAMETROS_INTEGRACAO_CEF=consultar_parametros_integracao_cef_no_banco,
+        SALVAR_PARAMETROS_INTEGRACAO_CEF=salvar_parametros_integracao_cef_no_banco,
+        CALCULAR_CUSTO_CONCURSO_CEF=calcular_custo_concurso_integracao_cef_no_banco,
+        VALIDAR_PRE_ENVIO_CEF=validar_pre_envio_integracao_cef_no_banco,
+        PASTA_COMPROVANTES_CEF=(
+            Path.home() / "Downloads" / "GameAnalysis" / "comprovantes-cef"
+        ),
+        PREPARAR_GRUPOS_ENVIO_CEF=preparar_grupos_envio_cef_no_banco,
+        EXECUTAR_GRUPO_ENVIO_CEF=executar_grupo_envio_cef,
+        GERENCIADOR_ENVIO_APOSTAS_CEF=GerenciadorEnvioApostasCef(),
+        REGISTRAR_CONFIRMACAO_GRUPO_CEF=registrar_confirmacao_grupo_cef_no_banco,
+        PROCESSAR_COMPROVANTE_GRUPO_CEF=processar_comprovante_grupo_cef,
+        CONSULTAR_RELATORIO_ENVIOS_CEF=consultar_relatorio_envios_cef_no_banco,
+        LISTAR_REMESSAS_SIMULADAS_CEF=listar_remessas_simuladas_no_banco,
+        LISTAR_LOTES_ELEGIVEIS_INTEGRACAO_CEF=listar_lotes_elegiveis_integracao_cef_no_banco,
+        PREPARAR_REMESSAS_SIMULADAS_CEF=preparar_remessas_simuladas_no_banco,
+        AVANCAR_REMESSA_SIMULADA_CEF=avancar_remessa_simulada_no_banco,
+        EXECUTAR_PREENCHIMENTO_SIMULADO_CEF=executar_preenchimento_simulado_no_banco,
+        CONFIRMAR_REMESSA_SIMULADA_CEF=confirmar_remessa_simulada_no_banco,
+        CRIAR_FOTOGRAFIA_REAL_CEF=criar_fotografia_real_no_banco,
+        EXECUTAR_REMESSA_REAL_CEF=executar_remessa_real_no_banco,
+        GERENCIADOR_EXECUCAO_ASSISTIDA_CEF=GerenciadorExecucaoAssistidaCef(),
+        CONFERIR_LOTE_INTEGRACAO_CEF=conferir_lote_integracao_cef_no_banco,
+        CONSULTAR_CONFERENCIA_INTEGRACAO_CEF=consultar_conferencia_integracao_cef_no_banco,
+        GERAR_RELATORIO_INTEGRACAO_CEF=gerar_relatorio_integracao_cef_no_banco,
+        CONSULTAR_PRONTIDAO_MODO_REAL_CEF=consultar_prontidao_modo_real_no_banco,
     )
     if configuracao is not None:
         app.config.update(configuracao)
@@ -180,5 +232,6 @@ def criar_app(configuracao: Mapping[str, Any] | None = None) -> Flask:
     app.register_blueprint(selecao_dezenas_api)
     app.register_blueprint(gestao_desenvolvimento_api)
     app.register_blueprint(validacao_nova_api)
+    app.register_blueprint(integracao_cef_api)
 
     return app

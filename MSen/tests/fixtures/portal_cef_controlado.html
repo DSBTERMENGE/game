@@ -1,0 +1,23 @@
+<!doctype html><html lang="pt-BR"><body>
+  <div id="dezenas"></div>
+  <button data-acao="adicionar">Adicionar</button>
+  <button data-acao="limpar">Limpar</button>
+  <button data-acao="confirmar-compra">Confirmar compra</button>
+  <div id="carrinho"></div>
+  <script>
+    const painel = document.querySelector("#dezenas");
+    for (let n = 1; n <= 60; n += 1) {
+      const b = document.createElement("button");
+      b.dataset.dezena = String(n).padStart(2, "0"); b.textContent = b.dataset.dezena;
+      b.onclick = () => b.classList.toggle("marcada"); painel.append(b);
+    }
+    let ordem = 0; window.confirmacoes = 0;
+    document.querySelector('[data-acao="adicionar"]').onclick = () => {
+      ordem += 1; const item = document.createElement("div");
+      item.dataset.identificacao = `SIM-${ordem}`; document.querySelector("#carrinho").append(item);
+    };
+    document.querySelector('[data-acao="limpar"]').onclick = () =>
+      document.querySelectorAll(".marcada").forEach((b) => b.classList.remove("marcada"));
+    document.querySelector('[data-acao="confirmar-compra"]').onclick = () => window.confirmacoes += 1;
+  </script>
+</body></html>

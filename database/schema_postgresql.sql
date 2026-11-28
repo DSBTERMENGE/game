@@ -1606,4 +1606,264 @@ COMMENT ON TABLE alvos_pesquisa_selecao IS
 COMMENT ON TABLE avaliacoes_dezenas_pesquisa IS
     'Avaliação auditável das 60 dezenas em cada concurso-alvo.';
 
+-- Migrações 043/044: parâmetros atuais da integração assistida com a CAIXA.
+
+CREATE TABLE parametros_integracao_cef (
+    id_parametros SMALLINT PRIMARY KEY DEFAULT 1,
+    url_portal VARCHAR(500) NOT NULL,
+    valor_minimo_compra NUMERIC(12,2),
+    limite_valor_operacao NUMERIC(12,2),
+    limite_valor_diario NUMERIC(12,2),
+    maximo_jogos_remessa INTEGER NOT NULL,
+    tempo_espera_segundos INTEGER NOT NULL DEFAULT 30,
+    maximo_tentativas SMALLINT NOT NULL DEFAULT 3,
+    fonte VARCHAR(500),
+    conferida_em TIMESTAMPTZ,
+    modo_real_habilitado BOOLEAN NOT NULL DEFAULT FALSE,
+    atualizada_em TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT ck_parametros_integracao_linha_unica CHECK (id_parametros = 1),
+    CONSTRAINT ck_config_integracao_url CHECK (BTRIM(url_portal) ~* '^https://'),
+    CONSTRAINT ck_config_integracao_valores CHECK (
+        (valor_minimo_compra IS NULL OR valor_minimo_compra >= 0)
+        AND (limite_valor_operacao IS NULL OR limite_valor_operacao > 0)
+        AND (limite_valor_diario IS NULL OR limite_valor_diario > 0)
+        AND (limite_valor_operacao IS NULL OR limite_valor_diario IS NULL
+             OR limite_valor_operacao <= limite_valor_diario)
+    ),
+    CONSTRAINT ck_config_integracao_remessa CHECK (
+        maximo_jogos_remessa BETWEEN 1 AND 10000
+    ),
+    CONSTRAINT ck_config_integracao_execucao CHECK (
+        tempo_espera_segundos BETWEEN 1 AND 600
+        AND maximo_tentativas BETWEEN 1 AND 10
+    ),
+    CONSTRAINT ck_config_integracao_fonte CHECK (
+        fonte IS NULL OR BTRIM(fonte) <> ''
+    ),
+    CONSTRAINT ck_config_integracao_real_conferida CHECK (
+        NOT modo_real_habilitado OR conferida_em IS NOT NULL
+    )
+);
+
+CREATE TABLE precos_apostas_integracao_cef (
+    id_parametros SMALLINT NOT NULL DEFAULT 1,
+    quantidade_dezenas SMALLINT NOT NULL,
+    valor_aposta NUMERIC(12,2) NOT NULL,
+    CONSTRAINT pk_precos_apostas_integracao PRIMARY KEY (
+        id_parametros, quantidade_dezenas
+    ),
+    CONSTRAINT fk_preco_integracao_configuracao FOREIGN KEY (
+        id_parametros
+    ) REFERENCES parametros_integracao_cef (id_parametros)
+        ON UPDATE RESTRICT ON DELETE CASCADE,
+    CONSTRAINT ck_preco_integracao_parametros_unicos CHECK (id_parametros = 1),
+    CONSTRAINT ck_preco_integracao_dezenas CHECK (
+        quantidade_dezenas BETWEEN 6 AND 20
+    ),
+    CONSTRAINT ck_preco_integracao_valor CHECK (valor_aposta > 0)
+);
+
+COMMENT ON TABLE parametros_integracao_cef IS
+    'Registro único dos parâmetros operacionais atuais da integração assistida com a CAIXA.';
+COMMENT ON TABLE precos_apostas_integracao_cef IS
+    'Preços atuais por quantidade de dezenas; valores anteriores não são versionados.';
+
+-- Migração 045: remessas auditáveis da integração CEF em modo simulador.
+
+CREATE TABLE remessas_integracao_cef (
+    id_remessa BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    id_lote_jogos BIGINT NOT NULL,
+    numero_remessa INTEGER NOT NULL,
+    chave_idempotencia VARCHAR(80) NOT NULL,
+    modo VARCHAR(12) NOT NULL DEFAULT 'SIMULADOR',
+    estado VARCHAR(32) NOT NULL DEFAULT 'RASCUNHO',
+    quantidade_combinacoes INTEGER NOT NULL,
+    custo_previsto NUMERIC(14,2) NOT NULL,
+    parametros_utilizados JSONB NOT NULL,
+    criada_em TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    atualizada_em TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_remessa_lote FOREIGN KEY (id_lote_jogos)
+        REFERENCES lotes_jogos_selecao (id_lote_jogos) ON UPDATE RESTRICT ON DELETE RESTRICT,
+    CONSTRAINT uk_remessa_lote_numero UNIQUE (id_lote_jogos, numero_remessa),
+    CONSTRAINT uk_remessa_idempotencia UNIQUE (chave_idempotencia),
+    CONSTRAINT ck_remessa_modo CHECK (modo IN ('SIMULADOR', 'REAL')),
+    CONSTRAINT ck_remessa_estado CHECK (estado IN (
+        'RASCUNHO', 'VALIDADA', 'EM_PREENCHIMENTO',
+        'PRONTA_PARA_CONFIRMACAO', 'CONFIRMADA', 'FALHOU', 'CANCELADA'
+    )),
+    CONSTRAINT ck_remessa_quantidades CHECK (
+        numero_remessa > 0 AND quantidade_combinacoes > 0 AND custo_previsto >= 0
+    )
+);
+
+CREATE TABLE itens_remessa_integracao_cef (
+    id_remessa BIGINT NOT NULL,
+    ordem_remessa INTEGER NOT NULL,
+    id_lote_jogos BIGINT NOT NULL,
+    ordem_jogo BIGINT NOT NULL,
+    estado VARCHAR(16) NOT NULL DEFAULT 'PENDENTE',
+    identificacao_externa VARCHAR(160),
+    CONSTRAINT pk_item_remessa PRIMARY KEY (id_remessa, ordem_remessa),
+    CONSTRAINT fk_item_remessa FOREIGN KEY (id_remessa)
+        REFERENCES remessas_integracao_cef (id_remessa) ON UPDATE RESTRICT ON DELETE CASCADE,
+    CONSTRAINT fk_item_remessa_jogo FOREIGN KEY (id_lote_jogos, ordem_jogo)
+        REFERENCES jogos_selecao_dezenas (id_lote_jogos, ordem)
+        ON UPDATE RESTRICT ON DELETE RESTRICT,
+    CONSTRAINT uk_item_remessa_jogo UNIQUE (id_remessa, id_lote_jogos, ordem_jogo),
+    CONSTRAINT ck_item_remessa_ordem CHECK (ordem_remessa > 0 AND ordem_jogo > 0),
+    CONSTRAINT ck_item_remessa_estado CHECK (estado IN ('PENDENTE', 'PREENCHIDO', 'FALHOU')),
+    CONSTRAINT ck_item_remessa_identificacao CHECK (
+        identificacao_externa IS NULL OR BTRIM(identificacao_externa) <> ''
+    )
+);
+
+CREATE TABLE eventos_remessa_integracao_cef (
+    id_evento_remessa BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    id_remessa BIGINT NOT NULL,
+    estado VARCHAR(32) NOT NULL,
+    mensagem VARCHAR(500) NOT NULL,
+    ocorrido_em TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_evento_remessa FOREIGN KEY (id_remessa)
+        REFERENCES remessas_integracao_cef (id_remessa) ON UPDATE RESTRICT ON DELETE CASCADE,
+    CONSTRAINT ck_evento_remessa_mensagem CHECK (BTRIM(mensagem) <> '')
+);
+
+CREATE INDEX ix_remessa_estado ON remessas_integracao_cef (estado, criada_em);
+CREATE INDEX ix_item_remessa_jogo ON itens_remessa_integracao_cef (id_lote_jogos, ordem_jogo);
+CREATE INDEX ix_evento_remessa ON eventos_remessa_integracao_cef (id_remessa, ocorrido_em);
+
+-- Migração 047: fotografia REAL derivada de simulação confirmada.
+ALTER TABLE remessas_integracao_cef
+    ADD COLUMN id_remessa_origem BIGINT,
+    ADD CONSTRAINT fk_remessa_origem FOREIGN KEY (id_remessa_origem)
+        REFERENCES remessas_integracao_cef (id_remessa)
+        ON UPDATE RESTRICT ON DELETE RESTRICT,
+    DROP CONSTRAINT uk_remessa_lote_numero,
+    ADD CONSTRAINT uk_remessa_lote_numero_modo
+        UNIQUE (id_lote_jogos, numero_remessa, modo),
+    ADD CONSTRAINT ck_remessa_origem_real CHECK (
+        (modo = 'SIMULADOR' AND id_remessa_origem IS NULL)
+        OR (modo = 'REAL' AND id_remessa_origem IS NOT NULL)
+    );
+
+CREATE UNIQUE INDEX uk_remessa_real_origem
+    ON remessas_integracao_cef (id_remessa_origem)
+    WHERE id_remessa_origem IS NOT NULL;
+
+COMMIT;
+
+-- Migração 046: conferência reproduzível das combinações confirmadas.
+BEGIN;
+
+CREATE TABLE conferencias_integracao_cef (
+    id_conferencia BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    id_lote_jogos BIGINT NOT NULL,
+    id_resultado BIGINT NOT NULL,
+    numero_concurso INTEGER NOT NULL,
+    resultado SMALLINT[] NOT NULL,
+    dezenas_selecionadas SMALLINT[] NOT NULL,
+    acertos_selecao SMALLINT NOT NULL,
+    conferida_em TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_conferencia_lote FOREIGN KEY (id_lote_jogos)
+        REFERENCES lotes_jogos_selecao (id_lote_jogos) ON UPDATE RESTRICT ON DELETE RESTRICT,
+    CONSTRAINT fk_conferencia_resultado FOREIGN KEY (id_resultado)
+        REFERENCES resultados (id_resultado) ON UPDATE RESTRICT ON DELETE RESTRICT,
+    CONSTRAINT uk_conferencia_lote UNIQUE (id_lote_jogos),
+    CONSTRAINT ck_conferencia_numero CHECK (numero_concurso > 0),
+    CONSTRAINT ck_conferencia_resultado CHECK (
+        cardinality(resultado) = 6
+        AND resultado[1] BETWEEN 1 AND 60 AND resultado[2] BETWEEN 1 AND 60
+        AND resultado[3] BETWEEN 1 AND 60 AND resultado[4] BETWEEN 1 AND 60
+        AND resultado[5] BETWEEN 1 AND 60 AND resultado[6] BETWEEN 1 AND 60
+    ),
+    CONSTRAINT ck_conferencia_selecao CHECK (cardinality(dezenas_selecionadas) >= 6),
+    CONSTRAINT ck_conferencia_acertos CHECK (acertos_selecao BETWEEN 0 AND 6)
+);
+
+ALTER TABLE itens_remessa_integracao_cef
+    ADD COLUMN id_conferencia BIGINT,
+    ADD COLUMN acertos SMALLINT,
+    ADD COLUMN conferido_em TIMESTAMPTZ,
+    ADD CONSTRAINT fk_item_remessa_conferencia FOREIGN KEY (id_conferencia)
+        REFERENCES conferencias_integracao_cef (id_conferencia)
+        ON UPDATE RESTRICT ON DELETE RESTRICT,
+    ADD CONSTRAINT ck_item_remessa_acertos CHECK (
+        (id_conferencia IS NULL AND acertos IS NULL AND conferido_em IS NULL)
+        OR (id_conferencia IS NOT NULL AND acertos BETWEEN 0 AND 6 AND conferido_em IS NOT NULL)
+    );
+
+CREATE INDEX ix_item_remessa_acertos
+    ON itens_remessa_integracao_cef (id_conferencia, acertos);
+
+-- Migração 048: controle definitivo dos envios à CEF sem flag redundante.
+ALTER TABLE jogos_selecao_dezenas
+    ADD COLUMN id_aposta_caixa VARCHAR(160),
+    ADD COLUMN data_envio TIMESTAMPTZ,
+    ADD COLUMN codigo_operacao_caixa VARCHAR(160),
+    ADD COLUMN indice_aposta_caixa VARCHAR(40),
+    ADD CONSTRAINT ck_jogo_envio_caixa_confirmado CHECK (
+        (id_aposta_caixa IS NULL AND data_envio IS NULL)
+        OR (id_aposta_caixa IS NOT NULL AND BTRIM(id_aposta_caixa) <> '' AND data_envio IS NOT NULL)
+    ),
+    ADD CONSTRAINT ck_jogo_operacao_caixa CHECK (
+        (codigo_operacao_caixa IS NULL AND indice_aposta_caixa IS NULL)
+        OR (
+            id_aposta_caixa IS NOT NULL
+            AND BTRIM(codigo_operacao_caixa) <> ''
+            AND BTRIM(indice_aposta_caixa) <> ''
+        )
+    );
+
+CREATE UNIQUE INDEX uk_jogo_id_aposta_caixa
+    ON jogos_selecao_dezenas (id_aposta_caixa)
+    WHERE id_aposta_caixa IS NOT NULL;
+
+ALTER TABLE jogos_selecao_dezenas
+    ADD COLUMN caminho_comprovante_cef VARCHAR(1000),
+    ADD COLUMN hash_comprovante_cef CHAR(64),
+    ADD CONSTRAINT ck_jogo_comprovante_cef CHECK (
+        (caminho_comprovante_cef IS NULL AND hash_comprovante_cef IS NULL)
+        OR (data_envio IS NOT NULL AND BTRIM(caminho_comprovante_cef) <> ''
+            AND hash_comprovante_cef ~ '^[0-9a-fA-F]{64}$')
+    );
+
+CREATE INDEX ix_jogo_comprovante_cef
+    ON jogos_selecao_dezenas (id_lote_jogos, codigo_operacao_caixa)
+    WHERE caminho_comprovante_cef IS NOT NULL;
+
+CREATE INDEX ix_jogo_pendente_envio_caixa
+    ON jogos_selecao_dezenas (id_lote_jogos, ordem)
+    WHERE data_envio IS NULL;
+
+ALTER TABLE remessas_integracao_cef
+    ADD COLUMN codigo_operacao_caixa VARCHAR(160),
+    ADD COLUMN confirmada_em TIMESTAMPTZ,
+    ADD COLUMN caminho_comprovante VARCHAR(1000),
+    ADD COLUMN hash_comprovante CHAR(64),
+    ADD COLUMN quantidade_tentativas INTEGER NOT NULL DEFAULT 0,
+    ADD COLUMN ultimo_erro VARCHAR(1000),
+    ADD CONSTRAINT ck_remessa_confirmacao_caixa CHECK (
+        (confirmada_em IS NULL AND codigo_operacao_caixa IS NULL)
+        OR (
+            confirmada_em IS NOT NULL
+            AND codigo_operacao_caixa IS NOT NULL
+            AND BTRIM(codigo_operacao_caixa) <> ''
+        )
+    ),
+    ADD CONSTRAINT ck_remessa_comprovante_caixa CHECK (
+        (caminho_comprovante IS NULL AND hash_comprovante IS NULL)
+        OR (
+            caminho_comprovante IS NOT NULL
+            AND BTRIM(caminho_comprovante) <> ''
+            AND hash_comprovante ~ '^[0-9a-fA-F]{64}$'
+        )
+    ),
+    ADD CONSTRAINT ck_remessa_tentativas_caixa CHECK (quantidade_tentativas >= 0),
+    ADD CONSTRAINT ck_remessa_ultimo_erro_caixa CHECK (
+        ultimo_erro IS NULL OR BTRIM(ultimo_erro) <> ''
+    );
+
+COMMENT ON TABLE conferencias_integracao_cef IS
+    'Fotografia do resultado oficial e das dezenas selecionadas usada para conferir um lote.';
+
 COMMIT;
