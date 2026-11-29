@@ -1,5 +1,7 @@
 from datetime import date
 
+import pytest
+
 from msen.screener import (
     DecisaoFiltro,
     DefinicaoFamilia,

@@ -36,6 +36,9 @@ const e = Object.fromEntries([
   "dialogo-confirmar-registro", "registro-confirmacao", "registro-configuracao", "registro-concurso",
   "registro-corte", "registro-quantidade", "registro-dezenas", "registro-combinacoes",
   "botao-cancelar-registro", "botao-confirmar-registro",
+  "dialogo-comparar-estudos", "titulo-comparar-estudos",
+  "resumo-comparar-estudos", "corpo-comparar-estudos",
+  "botao-escolher-estudo-ativo",
   "dialogo-confirmar-configuracao", "titulo-confirmar-configuracao",
   "configuracao-confirmar-nome", "configuracao-confirmar-k",
   "configuracao-confirmar-j", "configuracao-confirmar-observacao",
@@ -74,6 +77,7 @@ let configuracaoSelecionadaAnterior = "";
 let idConfiguracaoEmEdicao = null;
 let diagnosticoAtualizacaoResultados = null;
 let relogioAtualizacaoResultados = null;
+let estudosComparados = [];
 
 function dataConcursoTexto(valor) {
   if (!valor) return "data não informada";
@@ -477,6 +481,21 @@ async function calcularPrevia() {
       configuracao: configuracaoUsada,
       configuracao_nome: configuracaoUsada.nome,
     };
+    if (estudoAtual?.id_configuracao_selecao) {
+      const estudoRegistrado = await respostaJson(await fetch(
+        "/api/selecao-dezenas/estudos", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            id_configuracao_selecao: estudoAtual.id_configuracao_selecao,
+            numero_concurso_alvo: estudoAtual.numero_concurso_alvo,
+            numero_concurso_corte: estudoAtual.numero_concurso_corte,
+            dezenas: estudoAtual.dezenas_retornadas,
+          }),
+        },
+      ));
+      estudoAtual.id_estudo_configuracao = estudoRegistrado.id_estudo_configuracao;
+    }
   }
   renderizarPrevisoesRegistradas(previsoesRegistradasAtuais);
   e.resultado_previa_selecao.hidden = false;
@@ -632,15 +651,118 @@ async function abrirConfirmacaoRegistro() {
   mensagem("Confira a seleção. Nenhum dado foi gravado.");
 }
 
+function numeroEstudo(valor) {
+  return Number(valor).toLocaleString("pt-BR");
+}
+
+function celulaEstudo(texto) {
+  const celula = document.createElement("td");
+  celula.textContent = texto;
+  return celula;
+}
+
+async function abrirComparacaoEstudos() {
+  if (!estudoAtual?.numero_concurso_alvo) {
+    e.titulo_aviso_registro.textContent = "Nenhum estudo disponível";
+    e.mensagem_aviso_registro.textContent = "Use Selecionar dezenas em ao menos uma configuração antes de comparar os estudos.";
+    e.dialogo_aviso_registro.showModal();
+    return;
+  }
+  const concurso = Number(estudoAtual.numero_concurso_alvo);
+  const dados = await respostaJson(await fetch(
+    `/api/selecao-dezenas/estudos/concurso/${concurso}`,
+  ));
+  const estudos = dados.estudos || [];
+  estudosComparados = estudos;
+  e.corpo_comparar_estudos.replaceChildren();
+  e.botao_escolher_estudo_ativo.disabled = !estudos.some((item) => item.registro_ativo);
+  estudos.forEach((estudo) => {
+    const linha = document.createElement("tr");
+    const aprovada = estudo.quantidade_combinacoes_aprovadas;
+    if (aprovada >= 80 && aprovada <= 120) linha.classList.add("estudo-recomendado");
+    if (estudo.registro_ativo) linha.classList.add("estudo-ativo");
+    const escolha = document.createElement("input");
+    escolha.type = "radio";
+    escolha.name = "estudo-registro-ativo";
+    escolha.value = String(estudo.id_estudo_configuracao);
+    escolha.checked = Boolean(estudo.registro_ativo);
+    escolha.disabled = aprovada == null && !estudo.registro_ativo;
+    if (escolha.disabled) escolha.title = "Execute o Screener antes de escolher esta configuração.";
+    escolha.setAttribute("aria-label", `Escolher ${estudo.nome_configuracao}`);
+    escolha.addEventListener("change", () => { e.botao_escolher_estudo_ativo.disabled = false; });
+    const celulaEscolha = document.createElement("td");
+    celulaEscolha.append(escolha);
+    linha.append(
+      celulaEscolha,
+      celulaEstudo(estudo.registro_ativo ? "Registro ativo" : "Estudo"),
+      celulaEstudo(`k=${Number(estudo.fator_k).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}; j=${Number(estudo.fator_j).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`),
+      celulaEstudo(numeroEstudo(estudo.quantidade_dezenas)),
+      celulaEstudo(numeroEstudo(estudo.quantidade_combinacoes_brutas)),
+      celulaEstudo(estudo.quantidade_maxima_jogos == null ? "—" : numeroEstudo(estudo.quantidade_maxima_jogos)),
+      celulaEstudo(aprovada == null ? "Screener não executado" : numeroEstudo(aprovada)),
+    );
+    e.corpo_comparar_estudos.append(linha);
+  });
+  e.titulo_comparar_estudos.textContent = `Comparar configurações do concurso ${concurso}`;
+  e.resumo_comparar_estudos.textContent = estudos.length
+    ? `${estudos.length} configuração(ões) testada(s), ordenada(s) pela quantidade de dezenas.`
+    : "Nenhuma configuração foi testada para este concurso.";
+  e.dialogo_comparar_estudos.showModal();
+}
+
+function continuarEscolhaEstudoAtivo() {
+  const selecionado = e.corpo_comparar_estudos.querySelector(
+    'input[name="estudo-registro-ativo"]:checked',
+  );
+  const estudo = estudosComparados.find(
+    (item) => item.id_estudo_configuracao === Number(selecionado?.value),
+  );
+  if (!estudo) return;
+  const configuracao = {
+    nome: estudo.nome_configuracao,
+    fator_k: estudo.fator_k,
+    fator_j: estudo.fator_j,
+  };
+  solicitacaoRegistro = {
+    idConfiguracao: estudo.id_configuracao_selecao,
+    configuracao,
+    idEstudo: estudo.id_estudo_configuracao,
+    manterAtivo: Boolean(estudo.registro_ativo),
+  };
+  const ativa = estudosComparados.find((item) => item.registro_ativo);
+  const parametrosNovos = descricaoParametrosConfirmacao(configuracao);
+  e.registro_confirmacao.textContent = ativa && ativa.id_estudo_configuracao !== estudo.id_estudo_configuracao
+    ? `Deseja substituir a seleção de dezenas relativa à configuração ${descricaoParametrosConfirmacao(ativa)} pela seleção de dezenas relativa à configuração ${parametrosNovos}?`
+    : (ativa
+      ? `Confirma manter a configuração ${parametrosNovos} como registro ativo?`
+      : `Confirma tornar a configuração ${parametrosNovos} o registro ativo?`);
+  e.registro_configuracao.textContent = estudo.nome_configuracao;
+  e.registro_concurso.textContent = estudo.numero_concurso_alvo;
+  e.registro_corte.textContent = estudo.numero_concurso_corte;
+  e.registro_quantidade.textContent = numeroEstudo(estudo.quantidade_dezenas);
+  e.registro_dezenas.textContent = formatarDezenas(estudo.dezenas_selecionadas) || "Nenhuma dezena";
+  e.registro_combinacoes.textContent = numeroEstudo(estudo.quantidade_combinacoes_brutas);
+  e.dialogo_comparar_estudos.close("continuar");
+  e.dialogo_confirmar_registro.showModal();
+}
+
 async function confirmarRegistro() {
   if (!solicitacaoRegistro) return;
-  const { idConfiguracao, configuracao } = solicitacaoRegistro;
+  const { idConfiguracao, configuracao, idEstudo, manterAtivo } = solicitacaoRegistro;
   solicitacaoRegistro = null;
   e.dialogo_confirmar_registro.close("confirmado");
-  const dados = await respostaJson(await fetch("/api/selecao-dezenas/previsoes", {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ id_configuracao_selecao: idConfiguracao }),
-  }));
+  if (manterAtivo) {
+    mensagem("O registro ativo foi mantido. Nenhum dado foi alterado.", "sucesso");
+    return;
+  }
+  const dados = idEstudo
+    ? await respostaJson(await fetch(
+      `/api/selecao-dezenas/estudos/${idEstudo}/ativacao`, { method: "POST" },
+    ))
+    : await respostaJson(await fetch("/api/selecao-dezenas/previsoes", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id_configuracao_selecao: idConfiguracao }),
+    }));
   const nova = dados.nova_previsao;
   const detalhes = await respostaJson(await fetch(`/api/selecao-dezenas/previsoes/${nova.id_execucao_selecao}/detalhes`));
   const substituiu = Number(dados.id_alvo_substituido) > 0;
@@ -796,6 +918,7 @@ async function selecionarAlvoJogos(item) {
       quantidade_dezenas: item.quantidade_retornada,
       quantidade_combinacoes: item.quantidade_combinacoes_brutas,
       tipo_origem: "ESTUDO",
+      id_estudo_configuracao: item.id_estudo_configuracao,
     }
     : await respostaJson(await fetch(`/api/selecao-dezenas/alvos/${alvoJogos}/jogos/previa`));
   previaJogos.dezenas = [...previaJogos.dezenas].sort((a, b) => Number(a) - Number(b));
@@ -1103,6 +1226,18 @@ async function iniciarScreenerJogos() {
         }),
       },
     ));
+    if (estudo && previaJogos.id_estudo_configuracao) {
+      await respostaJson(await fetch(
+        `/api/selecao-dezenas/estudos/${previaJogos.id_estudo_configuracao}/screener`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            quantidade_maxima_jogos: configuracao.quantidade,
+            quantidade_combinacoes_aprovadas: Number(resultado.total_aprovado),
+          }),
+        },
+      ));
+    }
     renderizarResultadoScreener(resultado);
     e.estado_configuracao_jogos.textContent = `Screener concluído: ${Number(resultado.total_aprovado).toLocaleString("pt-BR")} combinações aprovadas.`;
     mensagem("Screener concluído. O detalhamento será apresentado nesta página.", "sucesso");
@@ -1169,7 +1304,8 @@ e.dialogo_confirmar_configuracao.addEventListener("close", () => {
   fluxoConfiguracao.cancelar();
   mensagem("Salvamento cancelado. Nenhuma configuração foi criada.");
 });
-e.botao_atualizar_previsao.addEventListener("click", () => proteger(abrirConfirmacaoRegistro));
+e.botao_atualizar_previsao.addEventListener("click", () => proteger(abrirComparacaoEstudos));
+e.botao_escolher_estudo_ativo.addEventListener("click", () => proteger(continuarEscolhaEstudoAtivo));
 e.botao_recarregar_previsoes.addEventListener("click", () => proteger(recarregarRegistroAtivo));
 e.botao_expandir_previsoes.addEventListener("click", alternarTabelaPrevisoes);
 e.cabecalho_registros_screener.addEventListener("dblclick", (evento) => {

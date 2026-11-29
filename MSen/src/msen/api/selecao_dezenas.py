@@ -48,6 +48,13 @@ from msen.services import (
     SolicitacaoScreenerSelecao,
 )
 from msen.services.referencias_screener_selecao import ReferenciasScreenerDesatualizadas
+from msen.services.estudos_configuracao_selecao import (
+    ErroEstudoConfiguracao,
+    listar_estudos_concurso,
+    registrar_estudo,
+    registrar_resultado_screener,
+    validar_estudo_para_ativacao,
+)
 
 
 selecao_dezenas_api = Blueprint("selecao_dezenas_api", __name__)
@@ -337,6 +344,52 @@ def listar_previsoes_configuracao_no_banco(id_configuracao_selecao):
         )]
 
 
+def registrar_estudo_configuracao_no_banco(
+    id_configuracao_selecao, numero_concurso_alvo, numero_concurso_corte, dezenas
+):
+    with abrir_conexao(carregar_configuracao_banco()) as conexao:
+        RepositorioPesquisaSelecao(conexao).buscar_configuracao_disponivel(
+            id_configuracao_selecao
+        )
+        return asdict(registrar_estudo(
+            conexao,
+            id_configuracao_selecao,
+            numero_concurso_alvo,
+            numero_concurso_corte,
+            dezenas,
+        ))
+
+
+def registrar_screener_estudo_no_banco(
+    id_estudo_configuracao, quantidade_maxima_jogos, quantidade_aprovada
+):
+    with abrir_conexao(carregar_configuracao_banco()) as conexao:
+        return asdict(registrar_resultado_screener(
+            conexao,
+            id_estudo_configuracao,
+            quantidade_maxima_jogos,
+            quantidade_aprovada,
+        ))
+
+
+def listar_estudos_concurso_no_banco(numero_concurso_alvo):
+    with abrir_conexao(carregar_configuracao_banco()) as conexao:
+        return [asdict(item) for item in listar_estudos_concurso(
+            conexao, numero_concurso_alvo
+        )]
+
+
+def ativar_estudo_configuracao_no_banco(id_estudo_configuracao):
+    with abrir_conexao(carregar_configuracao_banco()) as conexao:
+        id_configuracao = validar_estudo_para_ativacao(
+            conexao, id_estudo_configuracao
+        )
+        item = RepositorioPesquisaSelecao(conexao).buscar_configuracao_disponivel(
+            id_configuracao
+        )
+        return asdict(atualizar_previsoes_futuras(conexao, item.configuracao, item))
+
+
 def previa_jogos_no_banco(id_alvo):
     with abrir_conexao(carregar_configuracao_banco()) as conexao:
         with conexao.cursor() as cursor:
@@ -577,6 +630,7 @@ def _executar_rota(funcao):
         ErroFonteBacktest,
         ErroRepositorioPesquisaSelecao,
         ErroSolicitacaoScreenerSelecao,
+        ErroEstudoConfiguracao,
         ReferenciasScreenerDesatualizadas,
     ) as erro:
         if erro.codigo.endswith("NAO_ENCONTRADA"):
@@ -828,6 +882,65 @@ def rota_aplicar_screener_estudo():
             )
         return jsonify(current_app.config["APLICAR_SCREENER_ESTUDO"](
             tuple(dezenas), quantidade, valor
+        ))
+    return _executar_rota(executar)
+
+
+@selecao_dezenas_api.post("/api/selecao-dezenas/estudos")
+def rota_registrar_estudo_configuracao():
+    def executar():
+        dados = _corpo({
+            "id_configuracao_selecao", "numero_concurso_alvo",
+            "numero_concurso_corte", "dezenas",
+        })
+        dezenas = dados.get("dezenas")
+        if not isinstance(dezenas, list):
+            raise ErroApiSelecaoDezenas(
+                "DEZENAS_INVALIDAS", "O estudo deve informar uma lista de dezenas."
+            )
+        return jsonify(current_app.config["REGISTRAR_ESTUDO_CONFIGURACAO"](
+            _inteiro(dados, "id_configuracao_selecao", minimo=1),
+            _inteiro(dados, "numero_concurso_alvo", minimo=1),
+            _inteiro(dados, "numero_concurso_corte", minimo=1),
+            dezenas,
+        )), 201
+    return _executar_rota(executar)
+
+
+@selecao_dezenas_api.get(
+    "/api/selecao-dezenas/estudos/concurso/<int:numero_concurso_alvo>"
+)
+def rota_listar_estudos_configuracao(numero_concurso_alvo):
+    def executar():
+        return jsonify({
+            "estudos": current_app.config["LISTAR_ESTUDOS_CONFIGURACAO"](
+                numero_concurso_alvo
+            )
+        })
+    return _executar_rota(executar)
+
+
+@selecao_dezenas_api.post(
+    "/api/selecao-dezenas/estudos/<int:identificador>/ativacao"
+)
+def rota_ativar_estudo_configuracao(identificador):
+    return _executar_rota(lambda: jsonify(
+        current_app.config["ATIVAR_ESTUDO_CONFIGURACAO"](identificador)
+    ))
+
+
+@selecao_dezenas_api.patch(
+    "/api/selecao-dezenas/estudos/<int:identificador>/screener"
+)
+def rota_registrar_resultado_screener_estudo(identificador):
+    def executar():
+        dados = _corpo({
+            "quantidade_maxima_jogos", "quantidade_combinacoes_aprovadas",
+        })
+        return jsonify(current_app.config["REGISTRAR_SCREENER_ESTUDO"](
+            identificador,
+            _inteiro(dados, "quantidade_maxima_jogos", minimo=1),
+            _inteiro(dados, "quantidade_combinacoes_aprovadas", minimo=0),
         ))
     return _executar_rota(executar)
 

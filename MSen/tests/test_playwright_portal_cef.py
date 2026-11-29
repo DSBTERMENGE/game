@@ -1,4 +1,5 @@
 from pathlib import Path
+from importlib.util import find_spec
 import unittest
 
 from msen.services.automacao_portal_cef import ErroAutomacaoPortalCef
@@ -8,13 +9,14 @@ from msen.services.playwright_portal_cef import (
     inspecionar_resumo_carrinho,
     observar_area_assistida,
     preencher_fixture_controlada,
-    testar_combinacao_piloto,
+    testar_combinacao_piloto as _testar_combinacao_piloto,
     validar_url_oficial,
 )
 
 
 FIXTURE = Path(__file__).parent / "fixtures/portal_cef_controlado.html"
 CHROME = Path(r"C:\Program Files\Google\Chrome\Application\chrome.exe")
+PLAYWRIGHT_DISPONIVEL = find_spec("playwright") is not None
 
 
 class PlaywrightPortalCefTest(unittest.TestCase):
@@ -29,7 +31,10 @@ class PlaywrightPortalCefTest(unittest.TestCase):
         with self.assertRaises(ErroAutomacaoPortalCef):
             validar_url_oficial("https://loteriasonline.caixa.gov.br.exemplo.com/")
 
-    @unittest.skipUnless(CHROME.exists(), "Chrome local não encontrado")
+    @unittest.skipUnless(
+        CHROME.exists() and PLAYWRIGHT_DISPONIVEL,
+        "Chrome local ou Playwright não encontrado",
+    )
     def test_preenche_fixture_captura_ids_e_nao_confirma_compra(self):
         from playwright.sync_api import sync_playwright
 
@@ -67,7 +72,10 @@ class PlaywrightPortalCefTest(unittest.TestCase):
             self.assertEqual(0, estrutura["acoes_finais_visiveis"])
             navegador.close()
 
-    @unittest.skipUnless(CHROME.exists(), "Chrome local não encontrado")
+    @unittest.skipUnless(
+        CHROME.exists() and PLAYWRIGHT_DISPONIVEL,
+        "Chrome local ou Playwright não encontrado",
+    )
     def test_piloto_seleciona_restaura_e_nao_aciona_carrinho(self):
         from playwright.sync_api import sync_playwright
 
@@ -87,7 +95,7 @@ class PlaywrightPortalCefTest(unittest.TestCase):
                 lambda rota: rota.fulfill(status=200, content_type="text/html", body=html),
             )
             pagina.goto("https://loteriasonline.caixa.gov.br/silce-web/#/mega-sena")
-            resultado = testar_combinacao_piloto(
+            resultado = _testar_combinacao_piloto(
                 pagina, (1, 10, 20, 30, 40, 60)
             )
             self.assertTrue(all(resultado["estado_alterado"]))

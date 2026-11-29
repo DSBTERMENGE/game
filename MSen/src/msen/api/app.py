@@ -60,6 +60,10 @@ from .selecao_dezenas import (
     preparar_pesquisa_no_banco,
     preparar_backtest_no_banco,
     previa_jogos_no_banco,
+    registrar_estudo_configuracao_no_banco,
+    registrar_screener_estudo_no_banco,
+    listar_estudos_concurso_no_banco,
+    ativar_estudo_configuracao_no_banco,
     salvar_configuracao_no_banco,
     selecao_dezenas_api,
 )
@@ -166,6 +170,10 @@ def criar_app(configuracao: Mapping[str, Any] | None = None) -> Flask:
         APLICAR_SCREENER_ESTUDO=lambda dezenas, quantidade, _valor: (
             executar_screener_estudo(dezenas, quantidade)
         ),
+        REGISTRAR_ESTUDO_CONFIGURACAO=registrar_estudo_configuracao_no_banco,
+        REGISTRAR_SCREENER_ESTUDO=registrar_screener_estudo_no_banco,
+        LISTAR_ESTUDOS_CONFIGURACAO=listar_estudos_concurso_no_banco,
+        ATIVAR_ESTUDO_CONFIGURACAO=ativar_estudo_configuracao_no_banco,
         REGISTRAR_SELECAO_APROVADA=registrar_selecao_aprovada_no_banco,
         GERAR_EXCEL_SELECAO_APROVADA=gerar_excel_selecao_no_banco,
         LISTAR_GESTAO_DESENVOLVIMENTO=listar_gestao_desenvolvimento_no_banco,

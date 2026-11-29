@@ -107,3 +107,20 @@ test("layout possui duas colunas e adaptação responsiva", () => {
   assert.match(css, /\.backtest-grafico__grade-vertical/);
   assert.match(css, /\.backtest-grafico__nivel--premiado/);
 });
+
+test("compara somente configurações estudadas no concurso atual", () => {
+  assert.match(html, /id="dialogo-comparar-estudos"/);
+  assert.match(html, /id="corpo-comparar-estudos"/);
+  assert.match(javascript, /\/api\/selecao-dezenas\/estudos\/concurso\/\$\{concurso\}/);
+  assert.match(javascript, /aprovada >= 80 && aprovada <= 120/);
+  assert.match(javascript, /Screener não executado/);
+  assert.match(javascript, /Registro ativo/);
+  assert.match(css, /tr\.estudo-recomendado/);
+  assert.match(html, /id="botao-escolher-estudo-ativo"[^>]*disabled/);
+  assert.match(javascript, /name = "estudo-registro-ativo"/);
+  assert.match(javascript, /Confirma tornar a configuração/);
+  assert.match(javascript, /dialogo_confirmar_registro\.showModal/);
+  assert.match(javascript, /Execute o Screener antes de escolher esta configuração/);
+  assert.match(javascript, /\/estudos\/\$\{idEstudo\}\/ativacao/);
+  assert.match(javascript, /O registro ativo foi mantido\. Nenhum dado foi alterado/);
+});

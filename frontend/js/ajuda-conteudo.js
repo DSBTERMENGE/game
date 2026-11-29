@@ -900,7 +900,7 @@ export const secoesAjuda = [
       {
         id: "pagina-selecao-dezenas",
         titulo: "Seleção de dezenas",
-        aliases: ["configuração", "Backtest", "registro do screener", "formação de jogos", "k", "j"],
+        aliases: ["configuração", "Backtest", "registro do screener", "formação de jogos", "conferir configuração jogos", "comparar estudos", "registro ativo", "k", "j"],
         estado: "limitacao",
         resumo: "Seleciona dezenas candidatas, compara configurações e preserva listas para o próximo concurso.",
         blocos: [
@@ -911,9 +911,9 @@ export const secoesAjuda = [
               "2. Selecionar Dezenas: clique em Selecionar dezenas para verificar o resultado produzido sem gravar dados. O sistema apresentará mensagem informando o último concurso utilizado, o próximo concurso previsto, as dezenas selecionadas e a quantidade de combinações de seis dezenas que poderá ser formada. Essa análise é momentânea.",
               "3. Avaliar as dezenas apresentadas: examine a quantidade e a relação de dezenas retornadas. Se o conjunto estiver muito amplo, muito reduzido ou diferente do desejado, altere os parâmetros da configuração e selecione novamente.",
               "4. Salvar a configuração: quando encontrar parâmetros que produzam resultados de seu interesse, utilize Salvar configuração. A configuração será preservada para reutilização. Salvar a configuração não registra uma previsão e não executa o Screener de combinações.",
-              "5. Registrar a previsão: selecione uma configuração salva e clique em Registrar previsão do concurso. Não é obrigatório clicar antes em Selecionar dezenas, pois o sistema recalcula automaticamente a seleção e abre uma janela para conferência antes da gravação. Ao confirmar, as dezenas ficam preservadas para o concurso indicado. Se a previsão da mesma configuração, para o mesmo concurso e com a mesma base de resultados já estiver registrada, o sistema mantém o registro original sem alterar nem duplicar dados. Configurações diferentes podem manter previsões separadas, mesmo quando produzem as mesmas dezenas.",
-              "6. Localizar a previsão na tabela: as previsões da configuração selecionada aparecem em Registros do screener de dezenas. A tabela informa o concurso previsto, o concurso utilizado como referência, a situação, as dezenas registradas e a quantidade total. Use Atualizar tabela quando desejar recarregar os registros.",
-              "7. Escolher um conjunto de dezenas para formar os jogos: na coluna Próxima ação, clique em Formar jogos. As dezenas da previsão escolhida serão enviadas ao bloco Formação de jogos com as dezenas registradas. Nenhuma combinação será processada nesse momento.",
+              "5. Criar estudos comparáveis: para cada configuração que desejar avaliar, clique em Selecionar dezenas e depois em Formar jogos. Informe o limite de jogos e execute o Screener. O sistema conserva o resultado desse estudo para a comparação do concurso atual.",
+              "6. Escolher o registro ativo: clique em Registrar dezenas para o concurso. A janela de comparação mostra somente as configurações já estudadas para esse concurso, ordenadas pela quantidade de dezenas. Ela informa dezenas, combinações brutas, limite solicitado e combinações aprovadas. Resultados entre 80 e 120 aprovadas recebem fundo verde-claro como referência visual.",
+              "7. Confirmar a escolha: marque uma configuração na comparação e clique em Continuar. Estudos sem execução do Screener não podem ser escolhidos. A confirmação seguinte torna suas dezenas a seleção ativa do concurso. Se o registro ativo já for o escolhido, o sistema o mantém sem nova gravação.",
               "8. Informar a quantidade máxima e o valor: digite o número máximo de jogos aprovados que deseja obter e o valor unitário de uma aposta. O sistema apresentará o valor máximo previsto. A quantidade informada funciona como um teto, não como uma quantidade garantida: ao solicitar 100 jogos, por exemplo, o Screener poderá retornar somente 55 se apenas 55 combinações forem aprovadas pelos filtros.",
               "9. Solicitar as combinações aprovadas: clique em Combinações aprovadas. Se faltarem as dezenas de origem, o número máximo de jogos ou o valor unitário, uma janela informará cada item pendente para que seja corrigido. Quando todos os dados estiverem preenchidos, o sistema abrirá a conferência final com o concurso, as dezenas utilizadas, a quantidade bruta de combinações, o limite de jogos e o valor máximo previsto. Nenhuma combinação será processada antes da confirmação do usuário.",
               "10. Iniciar o Screener: na janela de confirmação, clique em Confirmar e iniciar Screener. O sistema formará as combinações de seis dezenas e aplicará sequencialmente os filtros estatísticos, geométricos e de padrões. Uma combinação reprovada será descartada; uma combinação aprovada continuará até o resultado final.",
@@ -923,20 +923,20 @@ export const secoesAjuda = [
           {
             titulo: "Configuração da pesquisa",
             itens: [
-              "Configuração gravada escolhe uma configuração imutável ou Nova configuração.",
-              "Nome identifica uma nova configuração e deve ser exclusivo.",
+              "Configurações escolhe um registro salvo; Nova inicia uma configuração.",
+              "O nome é formado automaticamente a partir dos fatores k e j.",
               "Fator k controla a meia largura; Fator j desloca a faixa.",
-              "Quantidade MAX retorna todas as aprovadas; FIXA retorna no máximo o número informado, sem completar com reprovadas.",
-              "Versão do cálculo identifica o algoritmo aplicado.",
+              "Observação permite registrar uma explicação opcional.",
+              "Selecionar dezenas calcula e registra o estudo da configuração para o concurso atual, sem torná-lo automaticamente o registro ativo.",
             ],
           },
           {
             titulo: "Selecionar dezenas e salvar",
-            paragrafos: ["Selecionar dezenas calcula os dados analíticos usando o último concurso cadastrado, mas não grava configuração, seleção ou Backtest. Salvar configuração abre uma conferência; somente Confirmar e salvar cria o registro. Configurações salvas ficam protegidas contra alteração."],
+            paragrafos: ["Selecionar dezenas calcula os dados analíticos usando o último concurso cadastrado e guarda o estudo para comparação. Isso não torna a configuração o registro ativo. Salvar configuração preserva os parâmetros para reutilização; configurações salvas ficam protegidas até que o usuário escolha Editar."],
           },
           {
-            titulo: "Registros do screener de dezenas",
-            paragrafos: ["Registrar previsão do próximo concurso usa a configuração salva selecionada, recalcula automaticamente as dezenas para o concurso imediatamente seguinte e abre uma janela de conferência. Não é necessário executar antes o botão Selecionar dezenas. Confirmar e registrar seleção preserva dezenas, faixas, ranking, corte e configuração antes do sorteio. Se já existir uma previsão da mesma configuração, para o mesmo concurso e calculada com a mesma base de resultados, o registro original será mantido sem alterações ou duplicação. Configurações diferentes podem ter previsões próprias, ainda que retornem o mesmo conjunto de dezenas."],
+            titulo: "Registro de dezenas para combinações",
+            paragrafos: ["Registrar dezenas para o concurso abre a comparação dos estudos realizados no concurso atual. Somente estudos que passaram pelo Screener podem ser escolhidos. A seleção confirmada torna-se o único registro ativo daquele concurso. Um estudo de concurso antigo não pode substituir a seleção atual."],
           },
           {
             titulo: "Conferência posterior",
@@ -948,7 +948,7 @@ export const secoesAjuda = [
           },
           {
             titulo: "Formação de jogos",
-            paragrafos: ["Formar jogos em uma seleção registrada carrega concurso, configuração e dezenas preservadas. Número máximo de jogos é um teto, não uma quantidade garantida; o Screener pode retornar menos jogos quando menos combinações forem aprovadas. Valor de um jogo é o preço unitário. Combinações aprovadas verifica os dados: quando houver campos pendentes, uma janela indicará o que precisa ser corrigido; quando estiver tudo pronto, será aberta a conferência final. O processamento somente começa quando o usuário confirma Iniciar Screener na janela seguinte."],
+            paragrafos: ["Formar jogos pode usar um estudo ou a seleção ativa. Número máximo de jogos é um teto, não uma quantidade garantida; o Screener pode retornar menos jogos quando menos combinações forem aprovadas. Valor de um jogo é o preço unitário. Combinações aprovadas verifica os dados e abre a conferência final. O resultado do Screener é associado ao estudo correspondente e passa a integrar a janela de comparação."],
           },
           {
             titulo: "Limitação atual",
@@ -956,7 +956,7 @@ export const secoesAjuda = [
           },
           {
             titulo: "Sequência recomendada",
-            paragrafos: ["Atualize os resultados, selecione dezenas com uma configuração, salve-a, compare-a no Backtest e só então registre a seleção do próximo concurso. Depois do sorteio, importe o resultado para conferir o registro original."],
+            paragrafos: ["Atualize os resultados. Teste as configurações desejadas com Selecionar dezenas, Formar jogos e Combinações aprovadas. Depois abra Registrar dezenas para o concurso, compare somente os estudos realizados, escolha o resultado mais adequado e confirme-o como registro ativo."],
           },
         ],
         relacionados: ["conceito-faixa-k-j", "conceito-backtest", "conceito-registro-selecao", "referencia-persistencia"],

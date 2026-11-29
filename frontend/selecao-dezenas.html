@@ -219,6 +219,23 @@
       </form>
     </dialog>
 
+    <dialog id="dialogo-comparar-estudos" class="selecao-previa selecao-previa--larga" aria-labelledby="titulo-comparar-estudos">
+      <form method="dialog">
+        <header><div><p>Estudos realizados</p><h2 id="titulo-comparar-estudos">Comparar configurações do concurso</h2></div><button type="submit" aria-label="Fechar comparação">×</button></header>
+        <div class="selecao-previa__conteudo">
+          <p id="resumo-comparar-estudos">Somente configurações testadas para este concurso são exibidas.</p>
+          <div class="tabela-comparar-estudos">
+            <table>
+              <thead><tr><th>Escolher</th><th>Situação</th><th>Configuração</th><th>Dezenas</th><th>Combinações brutas</th><th>Limite</th><th>Aprovadas</th></tr></thead>
+              <tbody id="corpo-comparar-estudos"></tbody>
+            </table>
+          </div>
+          <p class="legenda-comparar-estudos"><span></span> Faixa recomendada: de 80 a 120 combinações aprovadas.</p>
+        </div>
+        <footer><button type="submit">Cancelar</button><button id="botao-escolher-estudo-ativo" type="button" disabled>Continuar</button></footer>
+      </form>
+    </dialog>
+
     <dialog id="dialogo-previa-backtest" class="selecao-previa" aria-labelledby="titulo-previa-backtest">
       <form method="dialog">
         <header><div><p>Conferência antes do cálculo</p><h2 id="titulo-previa-backtest">Conferir dados do Backtest</h2></div><button type="submit" value="cancelar" aria-label="Fechar conferência">×</button></header>

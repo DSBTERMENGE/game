@@ -42,6 +42,9 @@ class ApiSelecaoDezenasTestCase(unittest.TestCase):
         self.persistencias = []
         self.disparos_screener = []
         self.disparos_estudo = []
+        self.estudos_registrados = []
+        self.resultados_estudo = []
+        self.estudos_ativados = []
         self.selecoes_aprovadas = []
         self.previas_backtest = []
         self.gerenciador_backtest = GerenciadorBacktests(
@@ -129,6 +132,27 @@ class ApiSelecaoDezenasTestCase(unittest.TestCase):
                     "total_recebido": 7, "total_aprovado": 2,
                     "total_excluido": 5, "combinacoes_aprovadas": [],
                     "exclusoes": [],
+                }
+            ),
+            "REGISTRAR_ESTUDO_CONFIGURACAO": lambda config, alvo, corte, dezenas: (
+                self.estudos_registrados.append((config, alvo, corte, dezenas))
+                or {"id_estudo_configuracao": 31}
+            ),
+            "REGISTRAR_SCREENER_ESTUDO": lambda estudo, limite, aprovadas: (
+                self.resultados_estudo.append((estudo, limite, aprovadas))
+                or {"id_estudo_configuracao": estudo}
+            ),
+            "LISTAR_ESTUDOS_CONFIGURACAO": lambda concurso: [{
+                "id_estudo_configuracao": 31,
+                "numero_concurso_alvo": concurso,
+                "quantidade_dezenas": 17,
+                "quantidade_combinacoes_aprovadas": 100,
+            }],
+            "ATIVAR_ESTUDO_CONFIGURACAO": lambda estudo: (
+                self.estudos_ativados.append(estudo) or {
+                    "nova_previsao": {"id_execucao_selecao": 91},
+                    "id_alvo_ativo": 51,
+                    "id_alvo_substituido": None,
                 }
             ),
             "REGISTRAR_SELECAO_APROVADA": lambda alvo, combinacoes: (
@@ -453,6 +477,38 @@ class ApiSelecaoDezenasTestCase(unittest.TestCase):
         )
         self.assertEqual(400, resposta.status_code)
         self.assertEqual([], self.disparos_estudo)
+
+    def test_registra_estudo_e_seu_resultado_do_screener(self) -> None:
+        estudo = self.cliente.post(
+            "/api/selecao-dezenas/estudos",
+            json={
+                "id_configuracao_selecao": 7,
+                "numero_concurso_alvo": 3092,
+                "numero_concurso_corte": 3091,
+                "dezenas": [3, 5, 7, 9, 12, 16],
+            },
+        )
+        resultado = self.cliente.patch(
+            "/api/selecao-dezenas/estudos/31/screener",
+            json={
+                "quantidade_maxima_jogos": 120,
+                "quantidade_combinacoes_aprovadas": 100,
+            },
+        )
+        comparativo = self.cliente.get(
+            "/api/selecao-dezenas/estudos/concurso/3092"
+        )
+        ativacao = self.cliente.post(
+            "/api/selecao-dezenas/estudos/31/ativacao"
+        )
+        self.assertEqual(201, estudo.status_code)
+        self.assertEqual(200, resultado.status_code)
+        self.assertEqual(200, comparativo.status_code)
+        self.assertEqual(200, ativacao.status_code)
+        self.assertEqual([31], self.estudos_ativados)
+        self.assertEqual(100, comparativo.json["estudos"][0]["quantidade_combinacoes_aprovadas"])
+        self.assertEqual((7, 3092, 3091, [3, 5, 7, 9, 12, 16]), self.estudos_registrados[0])
+        self.assertEqual((31, 120, 100), self.resultados_estudo[0])
 
     def test_rejeita_limite_de_raridade_obsoleto(self) -> None:
         resposta = self.cliente.post(
