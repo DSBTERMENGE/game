@@ -54,8 +54,33 @@ async function preparar(
   page,
   listaConfiguracoes = [{ id_configuracao_selecao: 1, configuracao }],
   selecaoAtiva = null,
+  estadoResultados = "ATUALIZADO",
 ) {
-  const chamadas = { registros: 0, corpoRegistro: null, configuracoes: 0, corpoConfiguracao: null, jogosPost: 0, previas: 0, screenerEstudo: 0 };
+  const chamadas = { registros: 0, corpoRegistro: null, configuracoes: 0, corpoConfiguracao: null, jogosPost: 0, previas: 0, screenerEstudo: 0, diagnosticos: 0 };
+  await page.route("**/api/resultados/atualizacao", (rota) => {
+    chamadas.diagnosticos += 1;
+    const atualizado = estadoResultados === "ATUALIZADO";
+    return rota.fulfill({
+      status: 200, contentType: "application/json",
+      body: JSON.stringify({
+        diagnostico: {
+          estado: estadoResultados, atualizado,
+          mensagem: atualizado
+            ? "Os resultados estão atualizados até o concurso 3069."
+            : "O banco local está no concurso 3069 e a Caixa está no concurso 3070.",
+          ultimo_local: { numero: 3069, data: "2026-11-25", dezenas: [1, 2, 3, 4, 5, 6] },
+          ultimo_caixa: atualizado
+            ? { numero: 3069, data: "2026-11-25", dezenas: [1, 2, 3, 4, 5, 6] }
+            : { numero: 3070, data: "2026-11-28", dezenas: [7, 8, 9, 10, 11, 12] },
+          proximo_concurso_caixa: atualizado ? 3070 : 3071,
+          data_proximo_concurso_caixa: "2026-12-01",
+          primeiro_concurso_pendente: atualizado ? null : 3070,
+          ultimo_concurso_pendente: atualizado ? null : 3070,
+          quantidade_pendente: atualizado ? 0 : 1,
+        },
+      }),
+    });
+  });
   await page.route("**/api/selecao-dezenas/configuracoes", (rota) => {
     if (rota.request().method() === "POST") {
       chamadas.configuracoes += 1;
@@ -136,9 +161,28 @@ async function preparar(
       }),
     });
   });
+  await page.route("**/api/selecao-dezenas/alvos/9/screener", (rota) => rota.fulfill({
+    status: 200, contentType: "application/json",
+    body: JSON.stringify({
+      total_universo: 1, total_recebido: 1, total_aprovado: 1, total_excluido: 0,
+      excluidos_estatisticos: 0, excluidos_geometricos: 0, excluidos_padroes: 0,
+      interrompido_por_limite: false, detalhamento: [],
+      combinacoes_aprovadas: [[1, 7, 12, 23, 34, 55]],
+    }),
+  }));
   await page.goto("/selecao-dezenas.html");
   await expect(page.locator("#mensagem-selecao")).toContainText(`${listaConfiguracoes.length} configuração`);
   return chamadas;
+}
+
+async function gerarCombinacaoAprovadaDoRegistro(page) {
+  await page.getByRole("button", { name: "Formar jogos" }).click();
+  await page.locator("#jogos-quantidade-solicitada").fill("1");
+  await page.locator("#jogos-valor-unitario").fill("6");
+  await page.locator("#botao-conferir-jogos").click();
+  await page.locator("#botao-iniciar-screener-jogos").click();
+  await expect(page.locator("#resultado-screener-jogos")).toBeVisible();
+  await expect(page.locator("#botao-registrar-selecao")).toBeEnabled();
 }
 
 async function gerarEstudo(page) {
@@ -188,6 +232,29 @@ test("confirma antes de registrar e exibe o resultado pendente", async ({ page }
   await expect(celulas.nth(2)).toContainText("Registro ativo");
   await expect(celulas.nth(3)).toHaveText("01 · 07 · 12 · 23 · 34 · 55");
   await expect(celulas.nth(5)).toContainText("k 1.000000; j 0.000000");
+});
+
+test("resultados atualizados liberam a confirmação das combinações CEF", async ({ page }) => {
+  const chamadas = await preparar(page, undefined, {
+    id_configuracao_selecao: 1, detalhe,
+  });
+  await gerarCombinacaoAprovadaDoRegistro(page);
+  await page.locator("#botao-registrar-selecao").click();
+  await expect(page.locator("#dialogo-confirmar-combinacoes")).toBeVisible();
+  await expect(page.locator("#dialogo-atualizacao-resultados")).not.toBeVisible();
+  expect(chamadas.diagnosticos).toBe(1);
+});
+
+test("resultados desatualizados bloqueiam as combinações CEF e oferecem atualização", async ({ page }) => {
+  const chamadas = await preparar(page, undefined, {
+    id_configuracao_selecao: 1, detalhe,
+  }, "DESATUALIZADO");
+  await gerarCombinacaoAprovadaDoRegistro(page);
+  await page.locator("#botao-registrar-selecao").click();
+  await expect(page.locator("#dialogo-confirmar-combinacoes")).not.toBeVisible();
+  await expect(page.locator("#dialogo-atualizacao-resultados")).toBeVisible();
+  await expect(page.locator("#botao-confirmar-atualizacao-resultados")).toBeVisible();
+  expect(chamadas.diagnosticos).toBe(1);
 });
 
 test("cancelar a confirmação não registra", async ({ page }) => {

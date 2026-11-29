@@ -1,6 +1,7 @@
 """Rotas de consulta e importação dos resultados."""
 
 from dataclasses import asdict, replace
+from datetime import date
 from decimal import Decimal
 from fractions import Fraction
 from functools import lru_cache
@@ -33,6 +34,17 @@ from msen.services import (
     editar_resultado,
     importar_planilha_no_banco,
     incluir_resultado,
+)
+from msen.services.cliente_resultados_caixa import ErroConsultaResultadosCaixa
+from msen.services.diagnostico_resultados_caixa import (
+    CAIXA_INDISPONIVEL,
+    DiagnosticoAtualizacaoResultados,
+    diagnosticar_atualizacao_resultados,
+)
+from msen.services.sincronizacao_resultados_caixa import (
+    ErroSincronizacaoResultados,
+    RelatorioSincronizacaoResultados,
+    sincronizar_resultados_caixa,
 )
 
 
@@ -73,6 +85,18 @@ def editar_resultado_no_banco(entrada: ResultadoEntrada) -> ResultadoPersistido:
     configuracao = carregar_configuracao_banco()
     with abrir_conexao(configuracao) as conexao:
         return editar_resultado(conexao, entrada)
+
+
+def diagnosticar_atualizacao_resultados_no_banco() -> DiagnosticoAtualizacaoResultados:
+    configuracao = carregar_configuracao_banco()
+    with abrir_conexao(configuracao) as conexao:
+        return diagnosticar_atualizacao_resultados(conexao)
+
+
+def sincronizar_resultados_caixa_no_banco() -> RelatorioSincronizacaoResultados:
+    configuracao = carregar_configuracao_banco()
+    with abrir_conexao(configuracao) as conexao:
+        return sincronizar_resultados_caixa(conexao)
 
 
 def _decimal_texto(valor: Decimal) -> str:
@@ -235,6 +259,99 @@ def consultar_pontos_das_manchas():
 
 def _erro(codigo: str, mensagem: str, status: int):
     return jsonify(erro={"codigo": codigo, "mensagem": mensagem}), status
+
+
+def _data_iso(valor: date | None) -> str | None:
+    return None if valor is None else valor.isoformat()
+
+
+def _resultado_essencial(resultado: ResultadoEntrada | None):
+    if resultado is None:
+        return None
+    return {
+        "numero": resultado.numero_ap,
+        "data": resultado.data_resultado.isoformat(),
+        "dezenas": list(resultado.resultados),
+    }
+
+
+def serializar_diagnostico_atualizacao(
+    diagnostico: DiagnosticoAtualizacaoResultados,
+) -> dict[str, object]:
+    return {
+        "estado": diagnostico.estado,
+        "atualizado": diagnostico.atualizado,
+        "mensagem": diagnostico.mensagem,
+        "ultimo_local": _resultado_essencial(diagnostico.ultimo_local),
+        "ultimo_caixa": _resultado_essencial(diagnostico.ultimo_caixa),
+        "proximo_concurso_caixa": diagnostico.proximo_concurso_caixa,
+        "data_proximo_concurso_caixa": _data_iso(
+            diagnostico.data_proximo_concurso_caixa
+        ),
+        "primeiro_concurso_pendente": diagnostico.primeiro_concurso_pendente,
+        "ultimo_concurso_pendente": diagnostico.ultimo_concurso_pendente,
+        "quantidade_pendente": diagnostico.quantidade_pendente,
+    }
+
+
+@resultados_api.get("/api/resultados/atualizacao")
+def diagnosticar_atualizacao_resultados_api():
+    servico: Callable[[], DiagnosticoAtualizacaoResultados] = current_app.config[
+        "DIAGNOSTICAR_ATUALIZACAO_RESULTADOS"
+    ]
+    try:
+        diagnostico = servico()
+    except (
+        ErroConfiguracaoBanco,
+        ErroConexaoBanco,
+        ErroRepositorioResultado,
+        psycopg.Error,
+    ):
+        return _erro(
+            "DIAGNOSTICO_INDISPONIVEL",
+            "Não foi possível verificar a atualização dos resultados.",
+            503,
+        )
+    status = 503 if diagnostico.estado == CAIXA_INDISPONIVEL else 200
+    return jsonify(diagnostico=serializar_diagnostico_atualizacao(diagnostico)), status
+
+
+@resultados_api.post("/api/resultados/atualizacao")
+def sincronizar_resultados_caixa_api():
+    servico: Callable[[], RelatorioSincronizacaoResultados] = current_app.config[
+        "SINCRONIZAR_RESULTADOS_CAIXA"
+    ]
+    try:
+        relatorio = servico()
+    except ErroConsultaResultadosCaixa:
+        return _erro(
+            "CAIXA_INDISPONIVEL",
+            "Não foi possível consultar os resultados oficiais da Caixa.",
+            503,
+        )
+    except ErroSincronizacaoResultados as erro:
+        return _erro("SINCRONIZACAO_NAO_PERMITIDA", str(erro), 409)
+    except (
+        ErroConfiguracaoBanco,
+        ErroConexaoBanco,
+        ErroRepositorioResultado,
+        psycopg.Error,
+    ):
+        return _erro(
+            "SINCRONIZACAO_INDISPONIVEL",
+            "Não foi possível atualizar os resultados. Nenhuma alteração parcial foi confirmada.",
+            503,
+        )
+
+    mensagem = (
+        "Os resultados já estavam atualizados."
+        if relatorio.ja_estava_atualizado
+        else (
+            f"Atualização concluída: {relatorio.quantidade_inserida} concurso(s) "
+            "inserido(s)."
+        )
+    )
+    return jsonify(mensagem=mensagem, relatorio=asdict(relatorio))
 
 
 @resultados_api.post("/api/resultados/importar")

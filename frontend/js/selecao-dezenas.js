@@ -32,7 +32,7 @@ const e = Object.fromEntries([
   "encerramento-concurso", "encerramento-quantidade", "botao-confirmar-combinacoes",
   "botao-registrar-selecao", "botao-exportar-selecao",
   "screener-tabela-aprovadas", "screener-corpo-aprovadas",
-  "dialogo-aviso-registro", "mensagem-aviso-registro",
+  "dialogo-aviso-registro", "titulo-aviso-registro", "mensagem-aviso-registro",
   "dialogo-confirmar-registro", "registro-confirmacao", "registro-configuracao", "registro-concurso",
   "registro-corte", "registro-quantidade", "registro-dezenas", "registro-combinacoes",
   "botao-cancelar-registro", "botao-confirmar-registro",
@@ -47,6 +47,12 @@ const e = Object.fromEntries([
   "previa-backtest-configuracao", "previa-backtest-resultados",
   "previa-backtest-periodo", "previa-backtest-quantidade",
   "botao-confirmar-backtest",
+  "botao-atualizar-resultados", "dialogo-atualizacao-resultados",
+  "titulo-atualizacao-resultados", "mensagem-atualizacao-resultados",
+  "detalhes-atualizacao-resultados", "atualizacao-ultimo-local",
+  "atualizacao-ultimo-caixa", "atualizacao-proximo-caixa", "atualizacao-pendentes",
+  "botao-confirmar-atualizacao-resultados",
+  "dialogo-progresso-atualizacao-resultados", "duracao-atualizacao-resultados",
 ].map((id) => [id.replaceAll("-", "_"), document.getElementById(id)]));
 
 let configuracoes = [];
@@ -66,6 +72,109 @@ let formularioBaseConfiguracao = "";
 let configuracaoPendente = false;
 let configuracaoSelecionadaAnterior = "";
 let idConfiguracaoEmEdicao = null;
+let diagnosticoAtualizacaoResultados = null;
+let relogioAtualizacaoResultados = null;
+
+function dataConcursoTexto(valor) {
+  if (!valor) return "data não informada";
+  const [ano, mes, dia] = valor.split("-");
+  return `${dia}/${mes}/${ano}`;
+}
+
+function concursoDiagnosticoTexto(concurso) {
+  if (!concurso) return "—";
+  return `${Number(concurso.numero).toLocaleString("pt-BR")} — ${dataConcursoTexto(concurso.data)}`;
+}
+
+function apresentarDiagnosticoAtualizacao(diagnostico) {
+  diagnosticoAtualizacaoResultados = diagnostico;
+  const estado = diagnostico?.estado || "ERRO";
+  const titulos = {
+    ATUALIZADO: "Resultados atualizados",
+    DESATUALIZADO: "Atualização disponível",
+    DIVERGENTE: "Resultados divergentes",
+    CAIXA_INDISPONIVEL: "Consulta indisponível",
+    ERRO: "Não foi possível verificar",
+  };
+  e.titulo_atualizacao_resultados.textContent = titulos[estado] || titulos.ERRO;
+  e.mensagem_atualizacao_resultados.textContent = diagnostico?.mensagem
+    || "Não foi possível verificar a atualização dos resultados.";
+  e.mensagem_atualizacao_resultados.dataset.tipo = estado === "ATUALIZADO"
+    ? "sucesso" : (["DIVERGENTE", "CAIXA_INDISPONIVEL", "ERRO"].includes(estado) ? "erro" : "");
+  e.atualizacao_ultimo_local.textContent = concursoDiagnosticoTexto(diagnostico?.ultimo_local);
+  e.atualizacao_ultimo_caixa.textContent = concursoDiagnosticoTexto(diagnostico?.ultimo_caixa);
+  e.atualizacao_proximo_caixa.textContent = diagnostico?.proximo_concurso_caixa
+    ? `${Number(diagnostico.proximo_concurso_caixa).toLocaleString("pt-BR")} — ${dataConcursoTexto(diagnostico.data_proximo_concurso_caixa)}`
+    : "—";
+  e.atualizacao_pendentes.textContent = diagnostico?.quantidade_pendente
+    ? `${Number(diagnostico.quantidade_pendente).toLocaleString("pt-BR")} — concursos ${diagnostico.primeiro_concurso_pendente} a ${diagnostico.ultimo_concurso_pendente}`
+    : "Nenhum";
+  e.detalhes_atualizacao_resultados.hidden = estado === "ERRO" || diagnostico?.ocultar_detalhes === true;
+  e.botao_confirmar_atualizacao_resultados.hidden = estado !== "DESATUALIZADO";
+  if (estado === "DESATUALIZADO") {
+    e.botao_confirmar_atualizacao_resultados.textContent = `Atualizar ${diagnostico.quantidade_pendente} concurso(s)`;
+  }
+}
+
+async function consultarDiagnosticoAtualizacao() {
+  e.botao_atualizar_resultados.disabled = true;
+  try {
+    const resposta = await fetch("/api/resultados/atualizacao");
+    const dados = await resposta.json().catch(() => ({}));
+    if (dados.diagnostico) apresentarDiagnosticoAtualizacao(dados.diagnostico);
+    else throw new Error(dados.erro?.mensagem || "Não foi possível consultar os resultados.");
+  } catch (erro) {
+    apresentarDiagnosticoAtualizacao({ estado: "ERRO", mensagem: erro.message });
+  } finally {
+    e.botao_atualizar_resultados.disabled = false;
+  }
+  e.dialogo_atualizacao_resultados.showModal();
+}
+
+function iniciarRelogioAtualizacao() {
+  const inicio = performance.now();
+  e.duracao_atualizacao_resultados.textContent = "0,0 s";
+  relogioAtualizacaoResultados = window.setInterval(() => {
+    const segundos = (performance.now() - inicio) / 1000;
+    e.duracao_atualizacao_resultados.textContent = `${segundos.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} s`;
+  }, 200);
+}
+
+function pararRelogioAtualizacao() {
+  if (relogioAtualizacaoResultados !== null) window.clearInterval(relogioAtualizacaoResultados);
+  relogioAtualizacaoResultados = null;
+}
+
+async function confirmarAtualizacaoResultados() {
+  if (diagnosticoAtualizacaoResultados?.estado !== "DESATUALIZADO") return;
+  e.dialogo_atualizacao_resultados.close("atualizar");
+  e.dialogo_progresso_atualizacao_resultados.showModal();
+  iniciarRelogioAtualizacao();
+  try {
+    const dados = await respostaJson(await fetch("/api/resultados/atualizacao", { method: "POST" }));
+    let diagnosticoFinal = {
+      estado: "ATUALIZADO", atualizado: true,
+      mensagem: dados.mensagem, quantidade_pendente: 0,
+    };
+    try {
+      const consulta = await respostaJson(await fetch("/api/resultados/atualizacao"));
+      if (consulta.diagnostico) diagnosticoFinal = consulta.diagnostico;
+    } catch (_erroConsultaFinal) {
+      // A sincronização já foi concluída; conserva o sucesso mesmo se a
+      // conferência complementar estiver temporariamente indisponível.
+    }
+    apresentarDiagnosticoAtualizacao({
+      ...diagnosticoFinal,
+      mensagem: dados.mensagem || diagnosticoFinal.mensagem,
+    });
+  } catch (erro) {
+    apresentarDiagnosticoAtualizacao({ estado: "ERRO", mensagem: erro.message });
+  } finally {
+    pararRelogioAtualizacao();
+    if (e.dialogo_progresso_atualizacao_resultados.open) e.dialogo_progresso_atualizacao_resultados.close();
+  }
+  e.dialogo_atualizacao_resultados.showModal();
+}
 
 function estadoBrutoConfiguracao() {
   return JSON.stringify({
@@ -293,7 +402,26 @@ async function recarregarRegistroAtivo() {
   const ativa = consultas.filter(Boolean).sort(
     (a, b) => Number(b.detalhes[0].numero_concurso_alvo) - Number(a.detalhes[0].numero_concurso_alvo),
   )[0];
-  if (!ativa) throw new Error("Nenhum registro ativo foi encontrado.");
+  if (!ativa) {
+    e.titulo_aviso_registro.textContent = "Registro ativo não encontrado";
+    e.mensagem_aviso_registro.textContent = "Não há registro ativo. Selecione uma configuração, gere as dezenas e registre a seleção.";
+    e.dialogo_aviso_registro.showModal();
+    return;
+  }
+  let concursoAtual = Number(estudoAtual?.numero_concurso_alvo);
+  if (!Number.isInteger(concursoAtual)) {
+    const resposta = await respostaJson(await fetch("/api/resultados/atualizacao"));
+    concursoAtual = Number(resposta.diagnostico?.ultimo_local?.numero) + 1;
+  }
+  const concursoRegistro = Number(ativa.detalhes[0].numero_concurso_alvo);
+  if (!Number.isInteger(concursoAtual) || concursoRegistro !== concursoAtual) {
+    e.titulo_aviso_registro.textContent = "Registro ativo desatualizado";
+    e.mensagem_aviso_registro.textContent = Number.isInteger(concursoAtual)
+      ? `O registro ativo pertence ao concurso ${concursoRegistro} e está desatualizado. Gere uma seleção e use o botão “Registrar dezenas para o concurso ${concursoAtual}”.`
+      : "Não foi possível determinar o concurso-alvo atual. Atualize os resultados e tente novamente.";
+    e.dialogo_aviso_registro.showModal();
+    return;
+  }
   estudoAtual = null;
   limparFluxoPosterior();
   e.configuracao_gravada_selecao.value = String(ativa.item.id_configuracao_selecao);
@@ -475,12 +603,14 @@ async function buscarSelecaoAtivaDoConcurso(numeroConcurso) {
 
 async function abrirConfirmacaoRegistro() {
   if (!estudoAtual) {
+    e.titulo_aviso_registro.textContent = "Não foi possível registrar";
     e.mensagem_aviso_registro.textContent = "Gere primeiro uma seleção de dezenas para salvar.";
     e.dialogo_aviso_registro.showModal();
     return;
   }
   const idConfiguracao = Number(estudoAtual.id_configuracao_selecao);
   if (!Number.isInteger(idConfiguracao) || idConfiguracao <= 0) {
+    e.titulo_aviso_registro.textContent = "Não foi possível registrar";
     e.mensagem_aviso_registro.textContent = "Salve a configuração usada no estudo e selecione as dezenas novamente antes de registrar.";
     e.dialogo_aviso_registro.showModal();
     return;
@@ -859,12 +989,32 @@ async function registrarSelecaoAprovada() {
   }
 }
 
-function abrirConfirmacaoCombinacoes() {
+async function abrirConfirmacaoCombinacoes() {
   if (!combinacoesAprovadasScreener.length) {
     throw new Error("Não existem combinações aprovadas para registrar.");
   }
   if (previaJogos?.tipo_origem !== "REGISTRO" || !alvoJogos) {
     throw new Error("Somente combinações do registro ativo podem ser registradas.");
+  }
+  e.botao_registrar_selecao.disabled = true;
+  try {
+    const resposta = await fetch("/api/resultados/atualizacao");
+    const dados = await resposta.json().catch(() => ({}));
+    if (!dados.diagnostico) {
+      throw new Error(dados.erro?.mensagem || "Não foi possível verificar os resultados oficiais da Caixa.");
+    }
+    if (dados.diagnostico.estado !== "ATUALIZADO") {
+      apresentarDiagnosticoAtualizacao(dados.diagnostico);
+      e.dialogo_atualizacao_resultados.showModal();
+      return;
+    }
+  } catch (erro) {
+    apresentarDiagnosticoAtualizacao({ estado: "ERRO", mensagem: erro.message });
+    e.dialogo_atualizacao_resultados.showModal();
+    return;
+  } finally {
+    e.botao_registrar_selecao.disabled = combinacoesAprovadasScreener.length === 0
+      || previaJogos?.tipo_origem !== "REGISTRO" || Boolean(previaJogos?.encerrado);
   }
   e.encerramento_configuracao.textContent = descricaoParametrosConfirmacao(
     previaJogos.configuracao || configuracaoFormulario(),
@@ -1047,6 +1197,9 @@ e.jogos_valor_unitario.addEventListener("input", atualizarValorPrevisto);
 e.botao_conferir_jogos.addEventListener("click", () => proteger(conferirFormacaoJogos));
 e.botao_iniciar_screener_jogos.addEventListener("click", () => proteger(iniciarScreenerJogos));
 e.dialogo_progresso_screener_jogos.addEventListener("cancel", (evento) => evento.preventDefault());
+e.botao_atualizar_resultados.addEventListener("click", consultarDiagnosticoAtualizacao);
+e.botao_confirmar_atualizacao_resultados.addEventListener("click", confirmarAtualizacaoResultados);
+e.dialogo_progresso_atualizacao_resultados.addEventListener("cancel", (evento) => evento.preventDefault());
 
 modalBacktest = criarModalAndamento({
   titulo: "Cálculo do Backtest",

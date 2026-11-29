@@ -9,11 +9,13 @@ from werkzeug.exceptions import RequestEntityTooLarge
 
 from .resultados import (
     buscar_resultado_do_banco,
+    diagnosticar_atualizacao_resultados_no_banco,
     editar_resultado_no_banco,
     importar_resultados_no_banco,
     incluir_resultado_no_banco,
     listar_resultados_do_banco,
     resultados_api,
+    sincronizar_resultados_caixa_no_banco,
 )
 from .padroes import (
     atualizar_funcao_detectora_no_banco,
@@ -126,6 +128,10 @@ def criar_app(configuracao: Mapping[str, Any] | None = None) -> Flask:
         INCLUIR_RESULTADO=incluir_resultado_no_banco,
         LISTAR_RESULTADOS=listar_resultados_do_banco,
         BUSCAR_RESULTADO=buscar_resultado_do_banco,
+        DIAGNOSTICAR_ATUALIZACAO_RESULTADOS=(
+            diagnosticar_atualizacao_resultados_no_banco
+        ),
+        SINCRONIZAR_RESULTADOS_CAIXA=sincronizar_resultados_caixa_no_banco,
         CRIAR_PADRAO=criar_padrao_no_banco,
         EDITAR_PADRAO=editar_padrao_no_banco,
         ATUALIZAR_FUNCAO_DETECTORA=atualizar_funcao_detectora_no_banco,

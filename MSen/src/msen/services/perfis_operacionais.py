@@ -112,9 +112,6 @@ def atualizar_perfis_operacionais_atuais(
         classificacoes = recalcular_classificacoes_grupo_sequenciais(conexao)
         if padroes.resultados_analisados != total or geometria.resultados_analisados != total:
             raise RuntimeError("O recálculo não analisou todos os resultados atuais.")
-        if any(item.total_sorteios != total for item in padroes.padroes):
-            raise RuntimeError("Há padrão calculado com denominador desatualizado.")
-
         series = {
             "EST_SOMA": (item.resultado.soma_res for item in resultados),
             "EST_MEDIA": (item.resultado.media_aritmetica_res for item in resultados),

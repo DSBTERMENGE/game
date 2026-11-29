@@ -1,6 +1,7 @@
 .selecao-pagina { display: grid; align-content: start; gap: .55rem; overflow: auto; }
 .selecao-topo, .selecao-bloco header { display: flex; align-items: center; gap: .6rem; }
 .selecao-topo > div, .selecao-bloco header h2 { margin-right: auto; }
+.selecao-topo__acoes { display: flex; align-items: center; gap: .45rem; margin-right: 0 !important; }
 .selecao-topo h1 { font-size: 1.2rem; }
 .selecao-topo p, .selecao-bloco p { margin: .25rem 0; color: #52616a; font-size: .78rem; }
 .selecao-bloco { min-width: 0; padding: .65rem; border: 1px solid #c5ced2; border-radius: .35rem; background: #fff; }

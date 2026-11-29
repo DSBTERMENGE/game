@@ -35,7 +35,10 @@
         <div>
           <h1>Seleção de dezenas</h1>
         </div>
-        <a id="botao-ajuda-selecao" class="ajuda-contextual" href="/ajuda.html?origem=%2Fselecao-dezenas.html#pagina-selecao-dezenas">Ajuda</a>
+        <div class="selecao-topo__acoes">
+          <button id="botao-atualizar-resultados" type="button">Atualizar resultados</button>
+          <a id="botao-ajuda-selecao" class="ajuda-contextual" href="/ajuda.html?origem=%2Fselecao-dezenas.html#pagina-selecao-dezenas">Ajuda</a>
+        </div>
       </section>
 
       <section class="selecao-bloco selecao-configuracao" aria-labelledby="titulo-configuracao-selecao">
@@ -274,6 +277,32 @@
           <span id="progresso-screener-jogos-total">Preparando combinações</span>
           <span id="progresso-screener-jogos-duracao">0,0 s</span>
         </div>
+        <p>Esta janela será fechada automaticamente quando o processamento terminar.</p>
+      </section>
+    </dialog>
+
+    <dialog id="dialogo-atualizacao-resultados" class="selecao-previa" aria-labelledby="titulo-atualizacao-resultados">
+      <form method="dialog">
+        <header><div><p>Conferência com a Caixa</p><h2 id="titulo-atualizacao-resultados">Atualização dos resultados</h2></div><button type="submit" value="fechar" aria-label="Fechar diagnóstico">×</button></header>
+        <div class="selecao-previa__conteudo">
+          <p id="mensagem-atualizacao-resultados">Consultando os resultados oficiais…</p>
+          <dl id="detalhes-atualizacao-resultados">
+            <div><dt>Último concurso local</dt><dd id="atualizacao-ultimo-local">—</dd></div>
+            <div><dt>Último concurso da Caixa</dt><dd id="atualizacao-ultimo-caixa">—</dd></div>
+            <div><dt>Próximo concurso informado</dt><dd id="atualizacao-proximo-caixa">—</dd></div>
+            <div><dt>Concursos pendentes</dt><dd id="atualizacao-pendentes">—</dd></div>
+          </dl>
+        </div>
+        <footer><button type="submit" value="fechar">Fechar</button><button id="botao-confirmar-atualizacao-resultados" type="button" hidden>Atualizar agora</button></footer>
+      </form>
+    </dialog>
+
+    <dialog id="dialogo-progresso-atualizacao-resultados" class="modal-andamento" aria-labelledby="titulo-progresso-atualizacao-resultados">
+      <section class="modal-andamento__conteudo">
+        <h2 id="titulo-progresso-atualizacao-resultados">Atualizando resultados</h2>
+        <p class="modal-andamento__etapa">Baixando, validando e gravando os concursos pendentes…</p>
+        <div class="modal-andamento__barra modal-andamento__barra--indeterminada" role="progressbar" aria-label="Atualização dos resultados em processamento"><div class="modal-andamento__progresso"></div></div>
+        <div class="modal-andamento__metricas"><span>Nenhuma alteração parcial será confirmada</span><span id="duracao-atualizacao-resultados">0,0 s</span></div>
         <p>Esta janela será fechada automaticamente quando o processamento terminar.</p>
       </section>
     </dialog>
