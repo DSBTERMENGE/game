@@ -24,6 +24,9 @@ class EstudoConfiguracao:
     quantidade_combinacoes_brutas: int
     quantidade_maxima_jogos: int | None
     quantidade_combinacoes_aprovadas: int | None
+    quantidade_combinacoes_examinadas: int | None
+    quantidade_combinacoes_excluidas: int | None
+    screener_interrompido_limite: bool | None
     screener_executado_em: datetime | None
 
 
@@ -41,6 +44,9 @@ class ResumoEstudoConfiguracao:
     quantidade_combinacoes_brutas: int
     quantidade_maxima_jogos: int | None
     quantidade_combinacoes_aprovadas: int | None
+    quantidade_combinacoes_examinadas: int | None
+    quantidade_combinacoes_excluidas: int | None
+    screener_interrompido_limite: bool | None
     registro_ativo: bool
 
 
@@ -75,7 +81,10 @@ def _converter(linha) -> EstudoConfiguracao:
         quantidade_combinacoes_brutas=linha[6],
         quantidade_maxima_jogos=linha[7],
         quantidade_combinacoes_aprovadas=linha[8],
-        screener_executado_em=linha[9],
+        quantidade_combinacoes_examinadas=linha[9],
+        quantidade_combinacoes_excluidas=linha[10],
+        screener_interrompido_limite=linha[11],
+        screener_executado_em=linha[12],
     )
 
 
@@ -83,7 +92,9 @@ _CAMPOS = (
     "id_estudo_configuracao,id_configuracao_selecao,numero_concurso_alvo,"
     "numero_concurso_corte,dezenas_selecionadas,quantidade_dezenas,"
     "quantidade_combinacoes_brutas,quantidade_maxima_jogos,"
-    "quantidade_combinacoes_aprovadas,screener_executado_em"
+    "quantidade_combinacoes_aprovadas,quantidade_combinacoes_examinadas,"
+    "quantidade_combinacoes_excluidas,screener_interrompido_limite,"
+    "screener_executado_em"
 )
 
 
@@ -120,6 +131,9 @@ def registrar_estudo(
                 "quantidade_dezenas=EXCLUDED.quantidade_dezenas,"
                 "quantidade_combinacoes_brutas=EXCLUDED.quantidade_combinacoes_brutas,"
                 "quantidade_maxima_jogos=NULL,quantidade_combinacoes_aprovadas=NULL,"
+                "quantidade_combinacoes_examinadas=NULL,"
+                "quantidade_combinacoes_excluidas=NULL,"
+                "screener_interrompido_limite=NULL,"
                 "screener_executado_em=NULL,atualizado_em=CURRENT_TIMESTAMP "
                 f"RETURNING {_CAMPOS}",
                 (
@@ -139,6 +153,9 @@ def registrar_resultado_screener(
     id_estudo_configuracao: int,
     quantidade_maxima_jogos: int,
     quantidade_combinacoes_aprovadas: int,
+    quantidade_combinacoes_examinadas: int,
+    quantidade_combinacoes_excluidas: int,
+    screener_interrompido_limite: bool,
 ) -> EstudoConfiguracao:
     if not isinstance(id_estudo_configuracao, int) or id_estudo_configuracao < 1:
         raise ErroEstudoConfiguracao("ESTUDO_INVALIDO", "Estudo inválido.")
@@ -152,17 +169,35 @@ def registrar_resultado_screener(
         raise ErroEstudoConfiguracao(
             "RESULTADO_INVALIDO", "Quantidade aprovada pelo Screener é inválida."
         )
+    if (
+        not isinstance(quantidade_combinacoes_examinadas, int)
+        or not isinstance(quantidade_combinacoes_excluidas, int)
+        or quantidade_combinacoes_examinadas < 0
+        or quantidade_combinacoes_excluidas < 0
+        or quantidade_combinacoes_examinadas
+        != quantidade_combinacoes_excluidas + quantidade_combinacoes_aprovadas
+        or type(screener_interrompido_limite) is not bool
+    ):
+        raise ErroEstudoConfiguracao(
+            "RESULTADO_INVALIDO", "Métricas do Screener são inválidas."
+        )
     with conexao.transaction():
         with conexao.cursor() as cursor:
             cursor.execute(
                 "UPDATE estudos_configuracao_selecao SET quantidade_maxima_jogos=%s,"
                 "quantidade_combinacoes_aprovadas=%s,"
+                "quantidade_combinacoes_examinadas=%s,"
+                "quantidade_combinacoes_excluidas=%s,"
+                "screener_interrompido_limite=%s,"
                 "screener_executado_em=CURRENT_TIMESTAMP,"
                 "atualizado_em=CURRENT_TIMESTAMP WHERE id_estudo_configuracao=%s "
                 f"RETURNING {_CAMPOS}",
                 (
                     quantidade_maxima_jogos,
                     quantidade_combinacoes_aprovadas,
+                    quantidade_combinacoes_examinadas,
+                    quantidade_combinacoes_excluidas,
+                    screener_interrompido_limite,
                     id_estudo_configuracao,
                 ),
             )
@@ -187,6 +222,9 @@ def listar_estudos_concurso(
                 "estudo.numero_concurso_corte,estudo.dezenas_selecionadas,"
                 "estudo.quantidade_dezenas,estudo.quantidade_combinacoes_brutas,"
                 "estudo.quantidade_maxima_jogos,estudo.quantidade_combinacoes_aprovadas,"
+                "estudo.quantidade_combinacoes_examinadas,"
+                "estudo.quantidade_combinacoes_excluidas,"
+                "estudo.screener_interrompido_limite,"
                 "EXISTS (SELECT 1 FROM execucoes_pesquisa_selecao execucao "
                 "JOIN alvos_pesquisa_selecao alvo "
                 "ON alvo.id_execucao_selecao=execucao.id_execucao_selecao "
@@ -197,7 +235,10 @@ def listar_estudos_concurso(
                 "JOIN configuracoes_pesquisa_selecao config "
                 "ON config.id_configuracao_selecao=estudo.id_configuracao_selecao "
                 "WHERE estudo.numero_concurso_alvo=%s "
-                "ORDER BY estudo.quantidade_dezenas,config.nome",
+                "ORDER BY estudo.quantidade_dezenas DESC,"
+                "CASE WHEN estudo.quantidade_combinacoes_examinadas > 0 "
+                "THEN estudo.quantidade_combinacoes_excluidas::numeric "
+                "/ estudo.quantidade_combinacoes_examinadas END DESC NULLS LAST,config.nome",
                 (numero_concurso_alvo,),
             )
             return tuple(
@@ -208,7 +249,10 @@ def listar_estudos_concurso(
                     numero_concurso_corte=linha[6], dezenas_selecionadas=tuple(linha[7]),
                     quantidade_dezenas=linha[8], quantidade_combinacoes_brutas=linha[9],
                     quantidade_maxima_jogos=linha[10],
-                    quantidade_combinacoes_aprovadas=linha[11], registro_ativo=linha[12],
+                    quantidade_combinacoes_aprovadas=linha[11],
+                    quantidade_combinacoes_examinadas=linha[12],
+                    quantidade_combinacoes_excluidas=linha[13],
+                    screener_interrompido_limite=linha[14], registro_ativo=linha[15],
                 )
                 for linha in cursor.fetchall()
             )
@@ -222,7 +266,7 @@ def validar_estudo_para_ativacao(conexao, id_estudo_configuracao: int) -> int:
         with conexao.cursor() as cursor:
             cursor.execute(
                 "SELECT estudo.id_configuracao_selecao,estudo.numero_concurso_alvo,"
-                "estudo.screener_executado_em,(SELECT MAX(numero_ap) FROM resultados) "
+                "(SELECT MAX(numero_ap) FROM resultados) "
                 "FROM estudos_configuracao_selecao estudo "
                 "WHERE estudo.id_estudo_configuracao=%s FOR UPDATE",
                 (id_estudo_configuracao,),
@@ -232,15 +276,10 @@ def validar_estudo_para_ativacao(conexao, id_estudo_configuracao: int) -> int:
                 raise ErroEstudoConfiguracao(
                     "ESTUDO_NAO_ENCONTRADO", "O estudo selecionado não foi encontrado."
                 )
-            id_configuracao, concurso_alvo, screener_executado_em, ultimo_concurso = linha
+            id_configuracao, concurso_alvo, ultimo_concurso = linha
             if ultimo_concurso is None or concurso_alvo != ultimo_concurso + 1:
                 raise ErroEstudoConfiguracao(
                     "ESTUDO_DESATUALIZADO",
                     "O estudo pertence a um concurso antigo. Atualize os resultados e gere um novo estudo.",
-                )
-            if screener_executado_em is None:
-                raise ErroEstudoConfiguracao(
-                    "SCREENER_NAO_EXECUTADO",
-                    "Execute o Screener desta configuração antes de torná-la ativa.",
                 )
             return id_configuracao

@@ -128,14 +128,18 @@
 .selecao-previa dd { margin: 0; }
 .selecao-previa footer { justify-content: flex-end; }
 .selecao-previa--larga { width: min(72rem, calc(100vw - 2rem)); }
+#dialogo-comparar-estudos .selecao-previa__conteudo { padding: .35rem 1rem .45rem; }
+#resumo-comparar-estudos { margin: 0 0 .35rem; }
+#dialogo-comparar-estudos footer { padding-block: .5rem; }
+#dialogo-comparar-estudos .acao-lote-configuracoes { margin-right: auto; }
 .tabela-comparar-estudos { max-height: min(26rem, 55vh); overflow: auto; border: 1px solid #c9d7db; }
 .tabela-comparar-estudos table { width: 100%; border-collapse: collapse; }
-.tabela-comparar-estudos th, .tabela-comparar-estudos td { padding: .45rem .55rem; border-bottom: 1px solid #dbe4e7; text-align: left; white-space: nowrap; }
+.tabela-comparar-estudos th, .tabela-comparar-estudos td { box-sizing: border-box; height: 1.7rem; padding: .08rem .55rem; border-bottom: 1px solid #dbe4e7; line-height: 1.1; text-align: left; white-space: nowrap; }
 .tabela-comparar-estudos th { position: sticky; top: 0; background: #eef5f6; z-index: 1; }
 .tabela-comparar-estudos tr.estudo-recomendado td { background: #e3f4e7; }
 .tabela-comparar-estudos tr.estudo-ativo td:first-child { font-weight: 700; color: #17633a; }
-.tabela-comparar-estudos input[type="radio"] { width: 1.1rem; height: 1.1rem; margin: 0; accent-color: #237887; }
-.legenda-comparar-estudos { margin: .65rem 0 0; font-size: .85rem; }
+.tabela-comparar-estudos input[type="radio"] { width: .9rem; height: .9rem; min-height: .9rem; margin: 0; accent-color: #237887; }
+.legenda-comparar-estudos { margin: .4rem 0 0; font-size: .85rem; }
 .legenda-comparar-estudos span { display: inline-block; width: 1rem; height: 1rem; margin-right: .25rem; vertical-align: -.15rem; background: #e3f4e7; border: 1px solid #b9d9c0; }
 .backtest-relatorio > header > div { margin-right: auto; }
 .backtest-relatorio__estado { margin: 0 0 .12rem; color: #52616a; font-size: .68rem; text-transform: uppercase; }

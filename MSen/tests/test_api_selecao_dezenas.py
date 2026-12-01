@@ -110,6 +110,14 @@ class ApiSelecaoDezenasTestCase(unittest.TestCase):
                 "dezenas_retornadas": [2, 11, 14, 15, 16, 18],
                 "quantidade_retornada": 6,
             }] if identificador == 5 else [],
+            "CONSULTAR_REGISTRO_ATIVO_ATUAL": lambda: {
+                "numero_concurso_alvo": 3092,
+                "id_configuracao_selecao": 5,
+                "registro_ativo": {
+                    "id_alvo_selecao": 2576,
+                    "numero_concurso_alvo": 3092,
+                },
+            },
             "ATUALIZAR_PREVISOES_SELECAO": lambda identificador: (
                 self.previsoes.append(identificador) or {"concurso_corte": 3069}
             ),
@@ -138,8 +146,8 @@ class ApiSelecaoDezenasTestCase(unittest.TestCase):
                 self.estudos_registrados.append((config, alvo, corte, dezenas))
                 or {"id_estudo_configuracao": 31}
             ),
-            "REGISTRAR_SCREENER_ESTUDO": lambda estudo, limite, aprovadas: (
-                self.resultados_estudo.append((estudo, limite, aprovadas))
+            "REGISTRAR_SCREENER_ESTUDO": lambda estudo, limite, aprovadas, examinadas, excluidas, interrompido: (
+                self.resultados_estudo.append((estudo, limite, aprovadas, examinadas, excluidas, interrompido))
                 or {"id_estudo_configuracao": estudo}
             ),
             "LISTAR_ESTUDOS_CONFIGURACAO": lambda concurso: [{
@@ -408,6 +416,14 @@ class ApiSelecaoDezenasTestCase(unittest.TestCase):
         self.assertEqual(200, resposta.status_code)
         self.assertEqual(2571, resposta.json["detalhes"][0]["id_alvo_selecao"])
 
+    def test_consulta_registro_ativo_do_alvo_local_atual(self) -> None:
+        resposta = self.cliente.get(
+            "/api/selecao-dezenas/registro-ativo-atual"
+        )
+        self.assertEqual(200, resposta.status_code)
+        self.assertEqual(3092, resposta.json["numero_concurso_alvo"])
+        self.assertEqual(2576, resposta.json["registro_ativo"]["id_alvo_selecao"])
+
     def test_previa_e_persistencia_de_jogos(self) -> None:
         previa = self.cliente.get(
             "/api/selecao-dezenas/alvos/9/jogos/previa"
@@ -493,6 +509,9 @@ class ApiSelecaoDezenasTestCase(unittest.TestCase):
             json={
                 "quantidade_maxima_jogos": 120,
                 "quantidade_combinacoes_aprovadas": 100,
+                "quantidade_combinacoes_examinadas": 500,
+                "quantidade_combinacoes_excluidas": 400,
+                "screener_interrompido_limite": True,
             },
         )
         comparativo = self.cliente.get(
@@ -508,7 +527,7 @@ class ApiSelecaoDezenasTestCase(unittest.TestCase):
         self.assertEqual([31], self.estudos_ativados)
         self.assertEqual(100, comparativo.json["estudos"][0]["quantidade_combinacoes_aprovadas"])
         self.assertEqual((7, 3092, 3091, [3, 5, 7, 9, 12, 16]), self.estudos_registrados[0])
-        self.assertEqual((31, 120, 100), self.resultados_estudo[0])
+        self.assertEqual((31, 120, 100, 500, 400, True), self.resultados_estudo[0])
 
     def test_rejeita_limite_de_raridade_obsoleto(self) -> None:
         resposta = self.cliente.post(

@@ -47,7 +47,13 @@ class Conexao:
 
 
 def linha_estudo(aprovadas=None):
-    return (1, 7, 3092, 3091, [3, 5, 7, 9, 12, 16], 6, 1, 120 if aprovadas is not None else None, aprovadas, None)
+    return (
+        1, 7, 3092, 3091, [3, 5, 7, 9, 12, 16], 6, 1,
+        120 if aprovadas is not None else None, aprovadas,
+        120 if aprovadas is not None else None,
+        120 - aprovadas if aprovadas is not None else None,
+        False if aprovadas is not None else None, None,
+    )
 
 
 def test_registra_estudo_e_reinicia_resultado_anterior() -> None:
@@ -66,42 +72,42 @@ def test_rejeita_dezenas_repetidas() -> None:
 
 def test_registra_resultado_do_screener() -> None:
     conexao = Conexao(linha_estudo(100))
-    estudo = registrar_resultado_screener(conexao, 1, 120, 100)
+    estudo = registrar_resultado_screener(conexao, 1, 120, 100, 120, 20, False)
     assert estudo.quantidade_combinacoes_aprovadas == 100
-    assert conexao.cursor_atual.parametros == (120, 100, 1)
+    assert estudo.quantidade_combinacoes_excluidas == 20
+    assert conexao.cursor_atual.parametros == (120, 100, 120, 20, False, 1)
 
 
 def test_rejeita_aprovadas_acima_do_limite() -> None:
     with pytest.raises(ErroEstudoConfiguracao, match="Screener"):
-        registrar_resultado_screener(Conexao(None), 1, 120, 121)
+        registrar_resultado_screener(Conexao(None), 1, 120, 121, 130, 9, False)
 
 
 def test_lista_estudos_ordenados_com_indicacao_do_registro_ativo() -> None:
     linhas = [
         (1, 7, "Config: k=0,40; j=0,00", 0.4, 0, 3092, 3091,
-         [3, 5, 6, 7, 9, 12], 22, 74613, 120, 100, True),
+         [3, 5, 6, 7, 9, 12], 22, 74613, 120, 100, 500, 400, True, True),
         (2, 8, "Config: k=0,30; j=0,00", 0.3, 0, 3092, 3091,
-         [7, 9, 12, 13, 16, 29], 17, 12376, None, None, False),
+         [7, 9, 12, 13, 16, 29], 17, 12376, None, None, None, None, None, False),
     ]
     conexao = Conexao(linhas)
     estudos = listar_estudos_concurso(conexao, 3092)
     assert estudos[0].quantidade_combinacoes_aprovadas == 100
     assert estudos[0].registro_ativo is True
-    assert "ORDER BY estudo.quantidade_dezenas" in conexao.cursor_atual.consulta
+    assert "ORDER BY estudo.quantidade_dezenas DESC" in conexao.cursor_atual.consulta
 
 
-def test_valida_estudo_atual_com_screener_para_ativacao() -> None:
-    conexao = Conexao((7, 3092, datetime.now(timezone.utc), 3091))
+def test_valida_estudo_atual_para_ativacao() -> None:
+    conexao = Conexao((7, 3092, 3091))
     assert validar_estudo_para_ativacao(conexao, 31) == 7
 
 
-def test_impede_ativar_estudo_sem_screener() -> None:
-    with pytest.raises(ErroEstudoConfiguracao, match="Screener"):
-        validar_estudo_para_ativacao(Conexao((7, 3092, None, 3091)), 31)
+def test_permite_ativar_estudo_sem_screener() -> None:
+    assert validar_estudo_para_ativacao(Conexao((7, 3092, 3091)), 31) == 7
 
 
 def test_impede_ativar_estudo_de_concurso_antigo() -> None:
     with pytest.raises(ErroEstudoConfiguracao, match="concurso antigo"):
         validar_estudo_para_ativacao(
-            Conexao((7, 3091, datetime.now(timezone.utc), 3091)), 31
+            Conexao((7, 3091, 3091)), 31
         )

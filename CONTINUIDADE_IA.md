@@ -1,5 +1,10 @@
 # Continuidade entre sessões da IA
 
+> **Retomada curta atual:** antes de percorrer este histórico extenso, leia
+> `docs/RETOMADA_SESSAO_ATUAL.md`. Ele registra o commit vigente, o fluxo atual
+> da Seleção de dezenas, o teste manual pendente e os arquivos que devem ser
+> consultados por uma nova sessão.
+
 ## Como usar este arquivo
 
 Este é o primeiro arquivo que uma nova sessão deve ler, seguido de

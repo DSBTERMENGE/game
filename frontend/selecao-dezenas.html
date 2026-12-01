@@ -66,7 +66,7 @@
 
       <div class="selecao-duas-colunas">
         <section class="selecao-bloco" aria-labelledby="titulo-concurso-alvo">
-          <header id="cabecalho-registros-screener"><h2 id="titulo-concurso-alvo" title="Dê duplo clique para expandir ou contrair a tabela">Registro de dezenas para combinações</h2><button id="botao-expandir-previsoes" type="button" aria-expanded="true" aria-controls="tabela-previsoes" title="Contrair a tabela de seleções">Contrair tabela</button><button id="botao-recarregar-previsoes" type="button" title="Recarregar o registro ativo">Recarregar Reg. Ativo</button><button id="botao-atualizar-previsao" type="button">Registrar dezenas para o próximo concurso</button></header>
+          <header id="cabecalho-registros-screener"><h2 id="titulo-concurso-alvo" title="Dê duplo clique para expandir ou contrair a tabela">Registro de dezenas para combinações</h2><button id="botao-expandir-previsoes" type="button" aria-expanded="true" aria-controls="tabela-previsoes" title="Contrair a tabela de seleções">Contrair tabela</button><button id="botao-recarregar-previsoes" type="button" title="Aguarde o carregamento das configurações" disabled>Recarregar Reg. Ativo</button><button id="botao-atualizar-previsao" type="button">Registrar dezenas para o próximo concurso</button></header>
           <div id="resumo-previsao" class="selecao-resultado">Nenhuma seleção ativa foi encontrada para esta configuração.</div>
           <div id="tabela-previsoes" class="selecao-tabela"><table><thead><tr><th>Concurso-alvo</th><th>Dados utilizados até</th><th>Situação</th><th>Dezenas selecionadas</th><th>Total</th><th>Configuração utilizada</th><th>Ação</th></tr></thead><tbody id="corpo-previsoes"></tbody></table></div>
         </section>
@@ -199,6 +199,13 @@
       </form>
     </dialog>
 
+    <dialog id="dialogo-progresso-registro-ativo" class="modal-andamento" aria-labelledby="titulo-progresso-registro-ativo">
+      <section class="modal-andamento__conteudo">
+        <h2 id="titulo-progresso-registro-ativo">Localizando registro ativo</h2>
+        <p class="modal-andamento__etapa">Aguarde. Localizando o registro ativo do concurso-alvo...</p>
+      </section>
+    </dialog>
+
     <dialog id="dialogo-confirmar-registro" class="selecao-previa" aria-labelledby="titulo-confirmar-registro">
       <form method="dialog">
         <header><div><p>Conferência antes da gravação</p><h2 id="titulo-confirmar-registro">Registrar dezenas para o concurso</h2></div><button type="submit" value="cancelar" aria-label="Fechar confirmação">×</button></header>
@@ -226,14 +233,37 @@
           <p id="resumo-comparar-estudos">Somente configurações testadas para este concurso são exibidas.</p>
           <div class="tabela-comparar-estudos">
             <table>
-              <thead><tr><th>Escolher</th><th>Situação</th><th>Configuração</th><th>Dezenas</th><th>Combinações brutas</th><th>Limite</th><th>Aprovadas</th></tr></thead>
+              <thead><tr><th>Escolher</th><th>Situação</th><th>Configuração</th><th>Dezenas</th><th>Combinações brutas</th><th>Limite</th><th>Aprovadas</th><th title="Percentual das combinações examinadas que foram barradas pelos filtros">Retido (%)</th></tr></thead>
               <tbody id="corpo-comparar-estudos"></tbody>
             </table>
           </div>
           <p class="legenda-comparar-estudos"><span></span> Faixa recomendada: de 80 a 120 combinações aprovadas.</p>
         </div>
-        <footer><button type="submit">Cancelar</button><button id="botao-escolher-estudo-ativo" type="button" disabled>Continuar</button></footer>
+        <footer><button id="botao-calcular-configuracoes-faltantes" class="acao-lote-configuracoes" type="button" disabled>Calcular faltantes</button><button type="submit">Cancelar</button><button id="botao-escolher-estudo-ativo" type="button" disabled>Continuar</button></footer>
       </form>
+    </dialog>
+
+    <dialog id="dialogo-confirmar-calculo-configuracoes" class="selecao-previa" aria-labelledby="titulo-confirmar-calculo-configuracoes">
+      <form method="dialog">
+        <header><div><p>Processamento comparativo</p><h2 id="titulo-confirmar-calculo-configuracoes">Calcular configurações faltantes</h2></div><button type="submit" value="cancelar" aria-label="Fechar confirmação">×</button></header>
+        <div class="selecao-previa__conteudo">
+          <p id="resumo-calculo-configuracoes">—</p>
+          <p>Será utilizado o limite comparativo de <strong>120 combinações aprovadas</strong> por configuração. A operação poderá demorar e não registrará combinações para envio à CEF.</p>
+          <p><strong>Os resultados serão gravados individualmente conforme cada configuração for concluída.</strong></p>
+        </div>
+        <footer><button type="submit" value="cancelar">Cancelar</button><button id="botao-confirmar-calculo-configuracoes" type="button">Confirmar e calcular</button></footer>
+      </form>
+    </dialog>
+
+    <dialog id="dialogo-progresso-calculo-configuracoes" class="modal-andamento" aria-labelledby="titulo-progresso-calculo-configuracoes">
+      <section class="modal-andamento__conteudo">
+        <h2 id="titulo-progresso-calculo-configuracoes">Calculando configurações</h2>
+        <p id="etapa-progresso-calculo-configuracoes" class="modal-andamento__etapa">Preparando o processamento...</p>
+        <div class="modal-andamento__barra modal-andamento__barra--indeterminada" role="progressbar" aria-label="Configurações em processamento"><div class="modal-andamento__progresso"></div></div>
+        <div class="modal-andamento__metricas"><span>Tempo decorrido</span><strong id="duracao-progresso-calculo-configuracoes">0,0 s</strong></div>
+        <p>O encerramento ocorrerá com segurança após a operação atual.</p>
+        <div class="modal-andamento__acoes"><button id="botao-interromper-calculo-configuracoes" class="modal-andamento__cancelar" type="button">Encerrar processamento</button></div>
+      </section>
     </dialog>
 
     <dialog id="dialogo-previa-backtest" class="selecao-previa" aria-labelledby="titulo-previa-backtest">

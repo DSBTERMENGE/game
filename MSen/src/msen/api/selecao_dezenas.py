@@ -344,6 +344,39 @@ def listar_previsoes_configuracao_no_banco(id_configuracao_selecao):
         )]
 
 
+def consultar_registro_ativo_atual_no_banco():
+    """Consulta o alvo local atual e seu registro ativo, sem acesso externo."""
+    with abrir_conexao(carregar_configuracao_banco()) as conexao:
+        with conexao.cursor() as cursor:
+            cursor.execute("SELECT COALESCE(MAX(numero_ap), 0) + 1 FROM resultados")
+            numero_concurso_alvo = cursor.fetchone()[0]
+            cursor.execute(
+                "SELECT a.id_execucao_selecao,e.id_configuracao_selecao "
+                "FROM alvos_pesquisa_selecao a "
+                "JOIN execucoes_pesquisa_selecao e "
+                "ON e.id_execucao_selecao=a.id_execucao_selecao "
+                "WHERE a.numero_concurso_alvo=%s AND a.registro_ativo "
+                "ORDER BY a.id_alvo_selecao DESC LIMIT 1",
+                (numero_concurso_alvo,),
+            )
+            origem = cursor.fetchone()
+        if origem is None:
+            return {
+                "numero_concurso_alvo": numero_concurso_alvo,
+                "registro_ativo": None,
+            }
+        registro = next(
+            (item for item in detalhar_previsao(conexao, origem[0])
+             if item.numero_concurso_alvo == numero_concurso_alvo),
+            None,
+        )
+        return {
+            "numero_concurso_alvo": numero_concurso_alvo,
+            "id_configuracao_selecao": origem[1],
+            "registro_ativo": asdict(registro) if registro else None,
+        }
+
+
 def registrar_estudo_configuracao_no_banco(
     id_configuracao_selecao, numero_concurso_alvo, numero_concurso_corte, dezenas
 ):
@@ -361,7 +394,8 @@ def registrar_estudo_configuracao_no_banco(
 
 
 def registrar_screener_estudo_no_banco(
-    id_estudo_configuracao, quantidade_maxima_jogos, quantidade_aprovada
+    id_estudo_configuracao, quantidade_maxima_jogos, quantidade_aprovada,
+    quantidade_examinada, quantidade_excluida, interrompido_limite
 ):
     with abrir_conexao(carregar_configuracao_banco()) as conexao:
         return asdict(registrar_resultado_screener(
@@ -369,6 +403,9 @@ def registrar_screener_estudo_no_banco(
             id_estudo_configuracao,
             quantidade_maxima_jogos,
             quantidade_aprovada,
+            quantidade_examinada,
+            quantidade_excluida,
+            interrompido_limite,
         ))
 
 
@@ -819,6 +856,13 @@ def rota_listar_previsoes_configuracao(identificador):
     ))
 
 
+@selecao_dezenas_api.get("/api/selecao-dezenas/registro-ativo-atual")
+def rota_registro_ativo_atual():
+    return _executar_rota(lambda: jsonify(
+        current_app.config["CONSULTAR_REGISTRO_ATIVO_ATUAL"]()
+    ))
+
+
 @selecao_dezenas_api.get("/api/selecao-dezenas/alvos/<int:id_alvo>/jogos/previa")
 def rota_previa_jogos(id_alvo):
     return _executar_rota(lambda: jsonify(
@@ -936,11 +980,16 @@ def rota_registrar_resultado_screener_estudo(identificador):
     def executar():
         dados = _corpo({
             "quantidade_maxima_jogos", "quantidade_combinacoes_aprovadas",
+            "quantidade_combinacoes_examinadas", "quantidade_combinacoes_excluidas",
+            "screener_interrompido_limite",
         })
         return jsonify(current_app.config["REGISTRAR_SCREENER_ESTUDO"](
             identificador,
             _inteiro(dados, "quantidade_maxima_jogos", minimo=1),
             _inteiro(dados, "quantidade_combinacoes_aprovadas", minimo=0),
+            _inteiro(dados, "quantidade_combinacoes_examinadas", minimo=0),
+            _inteiro(dados, "quantidade_combinacoes_excluidas", minimo=0),
+            _booleano(dados, "screener_interrompido_limite"),
         ))
     return _executar_rota(executar)
 

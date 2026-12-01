@@ -7,6 +7,12 @@ SQL = (
     / "migrations"
     / "051_estudos_configuracao_selecao.sql"
 ).read_text(encoding="utf-8")
+SQL_METRICAS = (
+    Path(__file__).resolve().parents[2]
+    / "database"
+    / "migrations"
+    / "052_metricas_screener_estudos.sql"
+).read_text(encoding="utf-8")
 
 
 def test_cria_historico_unico_por_configuracao_e_concurso() -> None:
@@ -32,3 +38,13 @@ def test_resultado_do_screener_e_opcional_mas_coerente() -> None:
     assert "screener_executado_em IS NULL" in SQL
     assert "quantidade_combinacoes_aprovadas IS NOT NULL" in SQL
     assert "screener_executado_em IS NOT NULL" in SQL
+
+
+def test_acrescenta_metricas_para_percentual_retido() -> None:
+    for campo in (
+        "quantidade_combinacoes_examinadas BIGINT",
+        "quantidade_combinacoes_excluidas BIGINT",
+        "screener_interrompido_limite BOOLEAN",
+    ):
+        assert campo in SQL_METRICAS
+    assert "quantidade_combinacoes_excluidas + quantidade_combinacoes_aprovadas" in SQL_METRICAS

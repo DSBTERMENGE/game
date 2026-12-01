@@ -911,9 +911,9 @@ export const secoesAjuda = [
               "2. Selecionar Dezenas: clique em Selecionar dezenas para verificar o resultado produzido sem gravar dados. O sistema apresentará mensagem informando o último concurso utilizado, o próximo concurso previsto, as dezenas selecionadas e a quantidade de combinações de seis dezenas que poderá ser formada. Essa análise é momentânea.",
               "3. Avaliar as dezenas apresentadas: examine a quantidade e a relação de dezenas retornadas. Se o conjunto estiver muito amplo, muito reduzido ou diferente do desejado, altere os parâmetros da configuração e selecione novamente.",
               "4. Salvar a configuração: quando encontrar parâmetros que produzam resultados de seu interesse, utilize Salvar configuração. A configuração será preservada para reutilização. Salvar a configuração não registra uma previsão e não executa o Screener de combinações.",
-              "5. Criar estudos comparáveis: para cada configuração que desejar avaliar, clique em Selecionar dezenas e depois em Formar jogos. Informe o limite de jogos e execute o Screener. O sistema conserva o resultado desse estudo para a comparação do concurso atual.",
+              "5. Criar estudos comparáveis: para cada configuração que desejar avaliar, clique em Selecionar dezenas. O sistema conserva as dezenas e a quantidade de combinações brutas para a comparação do concurso atual. Formar jogos e executar o Screener é opcional nesta fase; quando executado, o limite e a quantidade aprovada complementam o estudo.",
               "6. Escolher o registro ativo: clique em Registrar dezenas para o concurso. A janela de comparação mostra somente as configurações já estudadas para esse concurso, ordenadas pela quantidade de dezenas. Ela informa dezenas, combinações brutas, limite solicitado e combinações aprovadas. Resultados entre 80 e 120 aprovadas recebem fundo verde-claro como referência visual.",
-              "7. Confirmar a escolha: marque uma configuração na comparação e clique em Continuar. Estudos sem execução do Screener não podem ser escolhidos. A confirmação seguinte torna suas dezenas a seleção ativa do concurso. Se o registro ativo já for o escolhido, o sistema o mantém sem nova gravação.",
+              "7. Confirmar a escolha: marque uma configuração na comparação e clique em Continuar. Um estudo pode ser escolhido mesmo sem execução do Screener, usando a configuração e a quantidade de dezenas como base da decisão. A confirmação seguinte torna suas dezenas a seleção ativa do concurso. Se o registro ativo já for o escolhido, o sistema o mantém sem nova gravação.",
               "8. Informar a quantidade máxima e o valor: digite o número máximo de jogos aprovados que deseja obter e o valor unitário de uma aposta. O sistema apresentará o valor máximo previsto. A quantidade informada funciona como um teto, não como uma quantidade garantida: ao solicitar 100 jogos, por exemplo, o Screener poderá retornar somente 55 se apenas 55 combinações forem aprovadas pelos filtros.",
               "9. Solicitar as combinações aprovadas: clique em Combinações aprovadas. Se faltarem as dezenas de origem, o número máximo de jogos ou o valor unitário, uma janela informará cada item pendente para que seja corrigido. Quando todos os dados estiverem preenchidos, o sistema abrirá a conferência final com o concurso, as dezenas utilizadas, a quantidade bruta de combinações, o limite de jogos e o valor máximo previsto. Nenhuma combinação será processada antes da confirmação do usuário.",
               "10. Iniciar o Screener: na janela de confirmação, clique em Confirmar e iniciar Screener. O sistema formará as combinações de seis dezenas e aplicará sequencialmente os filtros estatísticos, geométricos e de padrões. Uma combinação reprovada será descartada; uma combinação aprovada continuará até o resultado final.",
@@ -936,7 +936,7 @@ export const secoesAjuda = [
           },
           {
             titulo: "Registro de dezenas para combinações",
-            paragrafos: ["Registrar dezenas para o concurso abre a comparação dos estudos realizados no concurso atual. Somente estudos que passaram pelo Screener podem ser escolhidos. A seleção confirmada torna-se o único registro ativo daquele concurso. Um estudo de concurso antigo não pode substituir a seleção atual."],
+            paragrafos: ["Registrar dezenas para o concurso abre a comparação dos estudos realizados no concurso atual e inclui o registro ativo previamente marcado. Estudos com ou sem Screener podem ser escolhidos; limite e aprovadas são informações adicionais quando disponíveis. A seleção confirmada torna-se o único registro ativo daquele concurso. Um estudo de concurso antigo não pode substituir a seleção atual."],
           },
           {
             titulo: "Conferência posterior",
@@ -956,7 +956,7 @@ export const secoesAjuda = [
           },
           {
             titulo: "Sequência recomendada",
-            paragrafos: ["Atualize os resultados. Teste as configurações desejadas com Selecionar dezenas, Formar jogos e Combinações aprovadas. Depois abra Registrar dezenas para o concurso, compare somente os estudos realizados, escolha o resultado mais adequado e confirme-o como registro ativo."],
+            paragrafos: ["Atualize os resultados e teste as configurações desejadas com Selecionar dezenas. Se quiser informações adicionais antes da escolha, use Formar jogos e Combinações aprovadas. Depois abra Registrar dezenas para o concurso, compare os estudos e o registro ativo atual, escolha o resultado mais adequado e confirme-o."],
           },
         ],
         relacionados: ["conceito-faixa-k-j", "conceito-backtest", "conceito-registro-selecao", "referencia-persistencia"],
